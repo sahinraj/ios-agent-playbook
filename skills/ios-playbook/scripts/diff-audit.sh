@@ -84,7 +84,10 @@ rule() {
 }
 
 rule "$TMP/b-silencers.txt"   '@unchecked[[:space:]]+Sendable|nonisolated[(]unsafe[)]|@preconcurrency'
-rule "$TMP/b-forced.txt"      'try!|[[:space:]]as![[:space:]]'
+rule "$TMP/forced-all.txt"    'try!|[[:space:]]as![[:space:]]'
+# try! and as! are allowed in tests, so there they are worth a look, not blockers.
+grep -E '^`[^`:]*(Tests?/|Tests?[.]swift:)' "$TMP/forced-all.txt" > "$TMP/r-forced-tests.txt" || true
+grep -vE '^`[^`:]*(Tests?/|Tests?[.]swift:)' "$TMP/forced-all.txt" > "$TMP/b-forced.txt" || true
 rule "$TMP/b-lint.txt"        'swiftlint:disable|swift-format-ignore|swiftformat:disable' no
 rule "$TMP/b-disabled.txt"    '[.]disabled[(]|XCTSkip'
 
@@ -182,7 +185,7 @@ added="$(awk -F'\t' '$1 == "A" && $2 ~ /\.swift$/' "$TMP/lines.tsv" | wc -l | tr
 removed="$(awk -F'\t' '$1 == "D" && $2 ~ /\.swift$/' "$TMP/lines.tsv" | wc -l | tr -d ' ')"
 
 blockers="$(total "$TMP/b-silencers.txt" "$TMP/b-forced.txt" "$TMP/b-lint.txt" "$TMP/b-disabled.txt" "$TMP/b-removed-tests.txt")"
-review="$(total "$TMP/r-unwrap.txt" "$TMP/r-legacy.txt" "$TMP/r-tasks.txt" "$TMP/r-debug.txt" "$TMP/r-todo.txt" "$TMP/r-fatal.txt" "$TMP/r-sleep.txt" "$TMP/r-secrets.txt")"
+review="$(total "$TMP/r-forced-tests.txt" "$TMP/r-unwrap.txt" "$TMP/r-legacy.txt" "$TMP/r-tasks.txt" "$TMP/r-debug.txt" "$TMP/r-todo.txt" "$TMP/r-fatal.txt" "$TMP/r-sleep.txt" "$TMP/r-secrets.txt")"
 filenotes="$(total "$TMP/f-models.txt" "$TMP/f-sensitive.txt")"
 
 echo "# Diff audit"
@@ -218,6 +221,7 @@ fi
 if [ "$review" -gt 0 ]; then
   echo "## Worth a look"
   echo
+  section "Forced try or cast in tests" "$TMP/r-forced-tests.txt" "Allowed in tests. A failure here crashes the test run, so a thrown error is often clearer."
   section "Possible force unwraps" "$TMP/r-unwrap.txt" "Pattern match only, so expect false positives such as text inside string literals."
   section "Legacy concurrency" "$TMP/r-legacy.txt" "New code should use structured concurrency unless it bridges an old API."
   section "Unstructured tasks" "$TMP/r-tasks.txt" "Check error handling, cancellation and whether ordering matters."

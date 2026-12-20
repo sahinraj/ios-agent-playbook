@@ -5,6 +5,8 @@ Each release is published from this file. The section under a version heading be
 ## Unreleased
 
 ### Changed
+- The rule on silencers now matches the concurrency guide and iOS Swift Master. A new `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `try!`, `as!` or lint suppression is a last resort that needs the user's OK and a comment saying why it is safe. Before, the hard rules banned them outright while the concurrency guide allowed `@unchecked Sendable` as its last rung. The skill, the Copilot agent and the instructions file now say the same thing.
+- `diff-audit.sh` lists `try!` and `as!` in test files under "Worth a look" instead of "Blockers", so strict mode no longer fails on them.
 - Releases now take their version from `install.sh` and their notes from this changelog, so shipping a new version no longer means editing the workflow. The steps are in CONTRIBUTING.md.
 - `./install.sh verify` checks that the version in `install.sh`, the plugin manifest and the README agree and that this changelog has an entry for it. CI runs it on every push.
 
