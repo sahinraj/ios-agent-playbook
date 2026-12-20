@@ -98,6 +98,28 @@ lint_skill() {
   ok "Helper scripts are executable"
 }
 
+# check_versions: the version in install.sh, the plugin manifest, the README
+# and the changelog must agree, because a release is published from them.
+# Files missing from a trimmed copy of the package are skipped.
+check_versions() {
+  local f v
+  f="$SCRIPT_DIR/.claude-plugin/plugin.json"
+  if [[ -f "$f" ]]; then
+    v="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | head -n 1)"
+    [[ "$v" == "$VERSION" ]] || fail "plugin.json version '$v' does not match install.sh version '$VERSION'"
+  fi
+  f="$SCRIPT_DIR/README.md"
+  if [[ -f "$f" ]]; then
+    grep -q "^Version $VERSION," "$f" || fail "README.md does not say 'Version $VERSION,'"
+  fi
+  f="$SCRIPT_DIR/CHANGELOG.md"
+  if [[ -f "$f" && -x "$SCRIPT_DIR/scripts/release-notes.sh" ]]; then
+    "$SCRIPT_DIR/scripts/release-notes.sh" "$VERSION" "$f" >/dev/null 2>&1 \
+      || fail "CHANGELOG.md has no entry for $VERSION"
+  fi
+  ok "Version $VERSION matches the plugin manifest, README and changelog"
+}
+
 backup() {
   local target="$1" stamp
   stamp="$(date +%Y%m%d-%H%M%S)"
@@ -325,6 +347,7 @@ verify() {
   check_sources
   ok "Package is valid (name matches folder, all files present)"
   lint_skill
+  check_versions
   refs="$(find "$SRC_SKILL/references" -name '*.md' | wc -l | tr -d ' ')"
   ok "$refs reference files"
   for p in "$HOME/.claude/skills/$SKILL_NAME/SKILL.md" \

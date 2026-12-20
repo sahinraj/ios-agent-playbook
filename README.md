@@ -8,7 +8,7 @@
 
 A planning, slicing and verification playbook for AI coding agents doing iOS, iPadOS and macOS work in Swift, SwiftUI and SwiftData. It is one skill with five modes that makes the agent size the risk, read the project before planning, work in small verified slices, and report with evidence instead of "should work". It runs in Claude Code and in GitHub Copilot (VS Code, Copilot CLI, Copilot for Xcode).
 
-Version 1.0.0, November 2026.
+Version 1.0.0, November 2026. What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
 
 This is an independent community project and is not affiliated with or endorsed by Apple, GitHub, Microsoft, or Anthropic.
 
@@ -126,7 +126,8 @@ ios-agent-playbook/
 ├── instructions/ios-playbook.instructions.md   Always-on process rules for **/*.swift
 ├── guides/model-handoff.md                 Strong model plans, cheaper model executes
 ├── evals/                                  Ten process tasks and a scorer (with vs without the skill)
-├── tests/                                  Installer, bootstrap, script and eval harness tests
+├── scripts/release-notes.sh                Prints a version's changelog section, used by the release workflow
+├── tests/                                  Installer, bootstrap, script, eval harness and release tests
 └── .claude-plugin/                         Claude Code plugin and marketplace manifests
 ```
 
