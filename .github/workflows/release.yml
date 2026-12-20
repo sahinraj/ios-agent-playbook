@@ -1,10 +1,11 @@
-name: Publish v1.0.0
+name: Publish release
 
 on:
   push:
     branches: [main]
     paths:
       - ".github/workflows/release.yml"
+      - "CHANGELOG.md"
   workflow_dispatch:
 
 permissions:
@@ -18,19 +19,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check the version and changelog agree
+        run: ./install.sh verify
+      - name: Read version and notes
+        id: version
+        run: |
+          version="$(sed -n 's/^VERSION="\([0-9][0-9.]*\).*/\1/p' install.sh | head -n 1)"
+          [[ -n "$version" ]] || { echo "VERSION not found in install.sh" >&2; exit 1; }
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          scripts/release-notes.sh "$version" > release-notes.md
       - name: Build release archive
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           mkdir -p dist
-          git archive --format=zip --prefix=ios-agent-playbook/ --output=dist/ios-agent-playbook-v1.0.0.zip HEAD
+          git archive --format=zip --prefix=ios-agent-playbook/ --output="dist/ios-agent-playbook-$TAG.zip" HEAD
       - name: Publish release if missing
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            echo "v1.0.0 already exists"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already exists"
           else
-            gh release create v1.0.0 dist/ios-agent-playbook-v1.0.0.zip \
+            gh release create "$TAG" "dist/ios-agent-playbook-$TAG.zip" \
               --target "$GITHUB_SHA" \
-              --title "iOS Agent Playbook v1.0.0" \
-              --notes "Initial public release: the ios-playbook skill with five modes and nine verification gates, 11 on-demand references, two read-only helper scripts, a Copilot custom agent, personal and project installers for Claude Code and GitHub Copilot, a Claude Code plugin manifest, ten benchmark tasks and validation tests."
+              --title "iOS Agent Playbook $TAG" \
+              --notes-file release-notes.md
           fi

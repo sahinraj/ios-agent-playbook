@@ -19,11 +19,23 @@ bash tests/scripts_test.sh
 bash tests/install_test.sh
 bash tests/bootstrap_test.sh
 bash tests/evals_test.sh
-shellcheck -S warning install.sh docs/install.sh evals/score.sh tests/*.sh skills/ios-playbook/scripts/*.sh
+bash tests/release_test.sh
+shellcheck -S warning install.sh docs/install.sh evals/score.sh scripts/*.sh tests/*.sh skills/ios-playbook/scripts/*.sh
 ```
 
 CI runs the same checks on macOS and Linux.
 
 If you change a command in `references/verification-gates.md`, say which Xcode version you ran it on. If you change the behavior of the skill, add or update a task under `evals/tasks/` that would catch a regression.
+
+Add a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) for any change a user would notice.
+
+## Releasing
+
+A release is published from `CHANGELOG.md`, so there is nothing to edit in the workflow.
+
+1. Pick the new version and set it in three places: `VERSION` in `install.sh`, `"version"` in `.claude-plugin/plugin.json`, and the `Version x.y.z, Month Year.` line near the top of `README.md`.
+2. Rename `## Unreleased` in `CHANGELOG.md` to `## x.y.z (Month Year)`, and start a new empty `## Unreleased` above it if you like.
+3. Run `./install.sh verify`. It fails if the three versions disagree or the changelog has no entry for the version.
+4. Merge to `main`. The release workflow runs when `CHANGELOG.md` changes, reads the version from `install.sh`, and publishes `vx.y.z` with that changelog section as its notes. If the tag already exists it does nothing, so re-running it is safe.
 
 Do not include proprietary source code, credentials, personal data, or copyrighted material copied from documentation.

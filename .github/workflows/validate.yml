@@ -21,10 +21,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Check shell syntax
-        run: bash -n install.sh docs/install.sh evals/score.sh tests/*.sh skills/ios-playbook/scripts/*.sh
+        run: bash -n install.sh docs/install.sh evals/score.sh scripts/*.sh tests/*.sh skills/ios-playbook/scripts/*.sh
       - name: Lint shell scripts
         if: runner.os == 'Linux'
-        run: shellcheck -S warning install.sh docs/install.sh evals/score.sh tests/*.sh skills/ios-playbook/scripts/*.sh
+        run: shellcheck -S warning install.sh docs/install.sh evals/score.sh scripts/*.sh tests/*.sh skills/ios-playbook/scripts/*.sh
       - name: Verify package
         run: ./install.sh verify
       - name: Test helper scripts
@@ -35,3 +35,5 @@ jobs:
         run: bash tests/bootstrap_test.sh
       - name: Test eval harness
         run: bash tests/evals_test.sh
+      - name: Test release notes and version checks
+        run: bash tests/release_test.sh
