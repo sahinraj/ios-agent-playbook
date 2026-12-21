@@ -81,7 +81,7 @@ Every task goes through the same six steps. Step 0 decides how much of the rest 
 | 2 | Targeted tests, with an executed count above zero | tests cover the area |
 | 3 | A test for new logic that fails before and passes after | logic changed |
 | 4 | A migration test that opens a store written by the previous schema | a persisted schema changed |
-| 5 | No new diagnostics or silencers, tests pass under Thread Sanitizer | isolation or `Sendable` changed |
+| 5 | No new diagnostics, no silencers you did not agree to, tests pass under Thread Sanitizer | isolation or `Sendable` changed |
 | 6 | UI walk: largest text size, both orientations, narrow iPad window, dark mode, VoiceOver labels | anything visible changed |
 | 7 | Previews compile and render | a view changed |
 | 8 | Diff audit script plus a read of the diff as a reviewer | always |

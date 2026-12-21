@@ -136,7 +136,8 @@ import Testing
 
 @Suite struct SyncTests {
     @Test(.disabled("flaky")) func runsOnce() async {
-        #expect(true)
+        let fixture = try! JSONSerialization.data(withJSONObject: [:])
+        #expect(!fixture.isEmpty)
     }
 }
 EOF
@@ -155,6 +156,8 @@ expect "$audit" '## Blockers' "blockers section"
 expect "$audit" '### Concurrency silencers (2)' "silencers"
 expect "$audit" '`App/Sync.swift:3` final class Sync: @unchecked Sendable {' "silencer line number"
 expect "$audit" '### Forced try or cast (1)' "forced try"
+expect "$audit" '### Forced try or cast in tests (1)' "forced try in a test file is not a blocker"
+expect "$audit" '`AppTests/SyncTests.swift:5`' "forced try in a test file is listed"
 expect "$audit" '### Lint suppressions (1)' "lint suppression in a comment"
 expect "$audit" '### Tests disabled or skipped (1)' "disabled test"
 expect "$audit" '### Test functions removed (1)' "removed test"

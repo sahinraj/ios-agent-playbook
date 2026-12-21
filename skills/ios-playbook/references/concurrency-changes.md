@@ -62,7 +62,7 @@ When the compiler reports a data race risk, climb this ladder and stop at the fi
 2. **Send less.** Pass an identifier or a small `Sendable` snapshot instead of the object.
 3. **Isolate it.** Put the state in an actor or on the main actor, and make callers `await`.
 4. **Transfer it.** If the value is handed off and never used again by the sender, use the language's transfer mechanism (`sending`) so the compiler can prove it.
-5. **Lock it and prove it.** Only as a last resort: `@unchecked Sendable` around state protected by a lock, with a comment that states the invariant and why it holds.
+5. **Lock it and prove it.** Only as a last resort, and only with the user's OK: `@unchecked Sendable` around state protected by a lock, with a comment that states the invariant and why it holds.
 
 `nonisolated(unsafe)` and `@preconcurrency` are not rungs. They do not fix a race, they hide the report. Adding one needs the user's agreement and a comment explaining why it is safe, and the diff audit will list it.
 

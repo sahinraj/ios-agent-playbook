@@ -112,7 +112,7 @@ If the app has shipped and you can get a store file from a real previous build, 
 ## Gate 5: Concurrency
 
 1. Gate 1 output shows no new concurrency diagnostics.
-2. The diff adds no silencers. Gate 8 flags them.
+2. The diff adds no silencers the user did not agree to, and each one it does add has a comment saying why it is safe. Gate 8 flags them.
 3. Tests pass under Thread Sanitizer:
 
 ```bash

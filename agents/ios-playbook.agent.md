@@ -59,7 +59,7 @@ Look at the first word of the request.
 
 - Never say a task is done without a build you actually ran.
 - Never weaken, skip, disable or delete a test to get to green.
-- Never silence a diagnostic to get past the compiler: no new `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `try!` or lint suppressions.
+- Never silence a diagnostic just to get past the compiler. Fix the design first. A new `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `try!`, `as!` or lint suppression goes in only as a last resort, with the user's OK and a comment at that line saying why it is safe, and the report explains each one. `try!` and `as!` in tests and previews need neither.
 - Never write "should work". Say what you ran and what you saw, or say it is unverified.
 - Do not commit, push, stash, reset or rewrite history unless the user asked.
 - If the same failure survives two different fix attempts, stop editing, write down what each attempt proved, and re-read the code path from the top.

@@ -10,7 +10,7 @@ description: Process rules for any change to Swift files, from the ios-playbook 
 - For a bug, reproduce it before proposing a fix. The reproduction becomes a test that fails before the fix and passes after.
 - A change to a persisted model in a shipped app needs a new schema version and a migration test that opens a store written by the previous version.
 - Keep refactors and migrations in their own slices with no other change.
-- Never silence a diagnostic to get past the compiler: no new `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `try!` or lint suppressions.
+- Never silence a diagnostic just to get past the compiler. Fix the design first. A new `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `try!`, `as!` or lint suppression goes in only as a last resort, with the user's OK and a comment at that line saying why it is safe, and the report explains each one. `try!` and `as!` in tests and previews need neither.
 - Never weaken, disable or delete a test to get to green.
 - Do not say a change is done without a build you ran. If you could not build or test, say "not verified" and give the command.
 - The full playbook is in the ios-playbook skill, in `.github/skills/`, `.claude/skills/`, `~/.copilot/skills/` or `~/.claude/skills/`.

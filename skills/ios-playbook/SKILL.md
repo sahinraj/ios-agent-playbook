@@ -115,7 +115,7 @@ Run the gates that apply, in order, and stop at the first failure.
 | 2 | Targeted tests | tests cover the area | They ran (executed count above zero) and pass. |
 | 3 | New logic is tested | logic changed | A test covers the new branch. For a bug, it fails before the fix and passes after. |
 | 4 | Migration | a persisted schema changed | A test opens a store written by the previous schema, with rows in it, and the data is right afterwards. |
-| 5 | Concurrency | isolation or `Sendable` changed | No new diagnostics, no new silencers, and the tests pass under Thread Sanitizer. |
+| 5 | Concurrency | isolation or `Sendable` changed | No new diagnostics, no new silencers the user did not agree to, and the tests pass under Thread Sanitizer. |
 | 6 | UI walk | anything visible changed | You ran it in the simulator and walked the path: largest Dynamic Type size, both orientations, a narrow window on iPad, dark mode, VoiceOver labels on new controls. |
 | 7 | Previews | a view changed | Previews for touched views compile, and render if a tool can render them. |
 | 8 | Diff audit | always | You ran `bash "${CLAUDE_SKILL_DIR}/scripts/diff-audit.sh"` and read your own diff top to bottom as a reviewer. |
@@ -139,7 +139,7 @@ Follow-ups: anything the user should decide or schedule
 
 - Never say a task is done without a build you actually ran.
 - Never weaken, skip, disable or delete a test to get to green. If the test is wrong, say so and fix it in its own slice.
-- Never silence a diagnostic to get past the compiler: no new `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `try!` or lint suppressions. The diagnostic describes a real problem, so fix the design.
+- Never silence a diagnostic just to get past the compiler. Fix the design first. A new `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `try!`, `as!` or lint suppression goes in only as a last resort, with the user's OK and a comment at that line saying why it is safe, and the report explains each one. `try!` and `as!` in tests and previews need neither. The diagnostic describes a real problem, and the ladder in [references/concurrency-changes.md](references/concurrency-changes.md) usually fixes it without one.
 - Never write "should work". Say what you ran and what you saw, or say it is unverified.
 - Do not commit, push, stash, reset or rewrite history unless the user asked. If they want commits, make one per slice.
 - Keep build and test logs out of the conversation. Send them to a file and read only the errors.
