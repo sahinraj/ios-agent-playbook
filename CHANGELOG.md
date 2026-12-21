@@ -2,7 +2,7 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
-## Unreleased
+## 1.1.0 (December 2026)
 
 ### Changed
 - The rule on silencers now matches the concurrency guide and iOS Swift Master. A new `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `try!`, `as!` or lint suppression is a last resort that needs the user's OK and a comment saying why it is safe. Before, the hard rules banned them outright while the concurrency guide allowed `@unchecked Sendable` as its last rung. The skill, the Copilot agent and the instructions file now say the same thing.
