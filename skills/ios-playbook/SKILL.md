@@ -97,7 +97,7 @@ Slicing recipes by change type and filled-in examples: [references/planning.md](
 
 Small slices keep every failure close to its cause. When a build breaks after 40 changed lines you know where to look. After 600 you do not.
 
-- Each slice builds and passes tests on its own, and leaves the app in a state you could ship.
+- Each slice builds and passes tests on its own, and leaves the app in a state you could ship. The one exception is a bug's reproduction slice, where the new test is meant to fail until the fix lands.
 - One concept per slice. Past about 150 changed lines, split it.
 - Order: types and models, then logic with its tests, then UI wiring, then cleanup.
 - A mechanical refactor is its own slice with no behavior change. A migration is its own slice. Never mix either with anything else.
@@ -107,7 +107,7 @@ If the plan turns out to be wrong partway through, stop, say what you learned, a
 
 ## Step 4: Verify each slice
 
-Run the gates that apply, in order, and stop at the first failure.
+Run the gates that apply, in order, and stop at the first failure. In a bug's reproduction slice, gate 2 passes when the new test fails for the reason the bug describes and every other targeted test passes.
 
 | # | Gate | Applies when | Pass means |
 |---|---|---|---|

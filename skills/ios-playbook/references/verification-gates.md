@@ -56,7 +56,7 @@ grep -E "(error|warning):" "$LOG_DIR/build.log" | sort -u | head -n 40
 Pass means exit 0 and no new warnings in files you touched:
 
 ```bash
-git diff --name-only HEAD | sed 's|.*/||' > "$LOG_DIR/touched.txt"
+{ git diff --name-only HEAD; git ls-files -o --exclude-standard; } | sed 's|.*/||' | sort -u > "$LOG_DIR/touched.txt"
 grep "warning:" "$LOG_DIR/build.log" | grep -F -f "$LOG_DIR/touched.txt" | sort -u
 ```
 
@@ -103,6 +103,8 @@ tail -n 30 "$LOG_DIR/spm-test.log"
 
 A package that imports UIKit or SwiftUI for iOS cannot be tested with `swift test` on the Mac host. Use `xcodebuild test -scheme <PackageScheme> -destination "$DEST"` from the package folder instead.
 
+In a bug's reproduction slice the new test is meant to fail, so gate 2 passes when that test fails for the reason the bug describes and every other test in the run passes. Record the failure message as evidence.
+
 For gate 3, prove a new test can fail. For a bug fix, run the test before applying the fix and record the failure, or temporarily revert the fix, run, and restore. A test that has never failed has not been shown to test anything.
 
 ## Gate 4: Migration
@@ -135,8 +137,10 @@ Build, install and launch in the simulator, then walk the path you changed.
 
 ```bash
 xcrun simctl boot "iPad Pro 13-inch (M4)" 2>/dev/null || true
+# A scheme can build several targets. Take the one whose product is an .app.
 APP_PATH="$(xcodebuild -scheme "$SCHEME" -destination "$DEST" -showBuildSettings 2>/dev/null \
-  | awk -F' = ' '/ TARGET_BUILD_DIR =/{d=$2} / WRAPPER_NAME =/{w=$2} END{print d "/" w}')"
+  | awk -F' = ' '/^Build settings for /{d=w=e=""} / TARGET_BUILD_DIR =/{d=$2} / WRAPPER_NAME =/{w=$2}
+      / WRAPPER_EXTENSION =/{e=$2} !p && e=="app" && d!="" && w!=""{print d "/" w; p=1}')"
 xcrun simctl install booted "$APP_PATH"
 xcrun simctl launch booted com.example.app          # the bundle identifier
 xcrun simctl io booted screenshot "$LOG_DIR/after.png"
