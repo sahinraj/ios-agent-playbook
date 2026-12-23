@@ -19,5 +19,7 @@
     "planning",
     "verification",
     "agent-skills"
-  ]
+  ],
+  "supportUrl": "https://github.com/sahinraj/ios-agent-playbook/issues",
+  "documentationUrl": "https://sahinraj.github.io/ios-agent-playbook/"
 }
