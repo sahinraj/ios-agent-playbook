@@ -2,6 +2,19 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## 1.1.1 (December 2026)
+
+These come from GitHub Copilot's review of the awesome-copilot submission.
+
+### Fixed
+- **Log folder.** The verification gates write build and test logs to a private folder made with `mktemp -d`, instead of a fixed folder under `/tmp` that another user on the Mac could create first.
+- **Exit codes.** The Swift package build and test commands write to a log and print their own exit status, instead of piping into `tail`, which hid a failed build.
+- **Plugin installs.** The Copilot agent loads the skill by name when it comes from a plugin install, before it checks folder locations.
+- **Tab-indented code.** `diff-audit.sh` scans the whole source line, so code indented with tabs is no longer skipped.
+- **SwiftUI `.disabled`.** `diff-audit.sh` flags only Swift Testing's `.disabled` trait, not SwiftUI's `.disabled(_:)` view modifier.
+- **Conditional settings.** `project-facts.sh` reads the value of a setting written with a condition, such as `IPHONEOS_DEPLOYMENT_TARGET[sdk=iphoneos*]`, instead of showing part of the condition.
+- **Odd file names.** `project-facts.sh` skips a path that has a line break in it, instead of splitting it into two wrong paths.
+
 ## 1.1.0 (December 2026)
 
 ### Changed
