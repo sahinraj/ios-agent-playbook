@@ -2,6 +2,21 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## 1.1.2 (December 2026)
+
+These come from GitHub Copilot's second review of the awesome-copilot submission.
+
+### Changed
+- **Bug reproduction slice.** The rule that each slice passes its tests now allows for a bug's first slice, where the new test is meant to fail until the fix lands.
+- **Dependency updates.** The update and the fixes for what it breaks are one slice, so that slice still builds.
+
+### Fixed
+- **Touched files.** The check for new warnings in touched files includes new files that are not committed yet.
+- **App path.** The UI walk picks the scheme's `.app` target when it resolves the build product, not a framework or test target.
+- **Symlinks.** `diff-audit.sh` skips an untracked Swift file that is a symlink, so it never reads a file outside the repository.
+- **Previews.** `diff-audit.sh` lists `try!` and `as!` inside `#Preview` and `PreviewProvider` blocks, and under Preview Content, as worth a look instead of blockers, as the hard rules allow. The section is now "Forced try or cast in tests or previews".
+- **Removed models.** `diff-audit.sh` lists a deleted file, or a removed `@Model` line, as a model change. The section is now "Files with @Model types changed or removed".
+
 ## 1.1.1 (December 2026)
 
 These come from GitHub Copilot's review of the awesome-copilot submission.
