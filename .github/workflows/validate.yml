@@ -25,6 +25,8 @@ jobs:
       - name: Lint shell scripts
         if: runner.os == 'Linux'
         run: shellcheck -S warning install.sh docs/install.sh evals/score.sh scripts/*.sh tests/*.sh skills/ios-playbook/scripts/*.sh
+      - name: Check the Claude directory copy is up to date
+        run: bash scripts/build-claude-plugin.sh --check
       - name: Verify package
         run: ./install.sh verify
       - name: Test helper scripts

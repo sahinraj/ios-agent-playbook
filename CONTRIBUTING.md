@@ -7,6 +7,7 @@ Contributions that make the process clearer, the checks more accurate, or the in
 - `skills/ios-playbook/SKILL.md` holds the loop, the modes, the gates and the hard rules. Keep it under 200 lines. Explain why a rule exists, because an agent that understands the reason applies it better than one following an order.
 - Detail goes in the matching file under `skills/ios-playbook/references/`, with a row in the reference table of `SKILL.md`.
 - This is a process skill. Swift, SwiftUI and SwiftData knowledge belongs in a domain skill such as [iOS Swift Master](https://github.com/sahinraj/ios-swift-master-copilot).
+- `claude-plugin/` is the copy submitted to the Claude plugin directory, which takes only Markdown, text, JSON and images. It is built from the main files, so never edit it by hand. After any change to `skills/`, `.claude-plugin/plugin.json` or `LICENSE`, run `bash scripts/build-claude-plugin.sh` and commit the result. The directory-only files, the README and the Markdown versions of the two helper scripts, are in `scripts/claude-plugin/`. If you change what a helper script checks, update its Markdown version there too.
 - Helper scripts must stay read-only and must run with the bash 3.2 and BSD tools that ship with macOS. No GNU-only flags.
 
 ## Before opening a pull request
@@ -15,6 +16,7 @@ Run the checks:
 
 ```bash
 ./install.sh verify
+bash scripts/build-claude-plugin.sh --check
 bash tests/scripts_test.sh
 bash tests/install_test.sh
 bash tests/bootstrap_test.sh
