@@ -12,7 +12,7 @@ Version 1.1.2, December 2026. What changed in each release is in [CHANGELOG.md](
 
 This is an independent community project and is not affiliated with or endorsed by Apple, GitHub, Microsoft, or Anthropic.
 
-[Website](https://sahinraj.github.io/ios-agent-playbook/) · [Latest release](https://github.com/sahinraj/ios-agent-playbook/releases/latest) · [Report an issue](https://github.com/sahinraj/ios-agent-playbook/issues) · Companion: [iOS Swift Master](https://github.com/sahinraj/ios-swift-master-copilot)
+[Website](https://sahinraj.github.io/ios-agent-playbook/) · [Install in Claude](https://claude.ai/customize/plugins/id/9aef6c73-9f47-4a6c-8669-637fd8ef5af2%40anthropic-plugin-directory?via=directory) · [Latest release](https://github.com/sahinraj/ios-agent-playbook/releases/latest) · [Report an issue](https://github.com/sahinraj/ios-agent-playbook/issues) · Companion: [iOS Swift Master](https://github.com/sahinraj/ios-swift-master-copilot)
 
 ## Why this exists
 
@@ -59,6 +59,8 @@ Claude Code users can also install it as a plugin, with no script:
 ```
 
 Plugin skills are namespaced, so the command is `/ios-playbook:ios-playbook`. The installer gives you the shorter `/ios-playbook`.
+
+It's also listed in the Claude plugin directory, where you can [install it in Claude](https://claude.ai/customize/plugins/id/9aef6c73-9f47-4a6c-8669-637fd8ef5af2%40anthropic-plugin-directory?via=directory).
 
 ## The loop
 
