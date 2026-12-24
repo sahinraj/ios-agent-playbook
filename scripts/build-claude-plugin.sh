@@ -89,6 +89,34 @@ edit("references/repo-map.md",
      "1. Run the facts script from the repo root and read its whole output: `bash <skill-dir>/scripts/project-facts.sh`, where `<skill-dir>` is the folder that contains this skill's `SKILL.md`.",
      "1. Run the commands in [project-facts.md](project-facts.md) from the repo root and read every result.")
 
+# The directory refuses a skill that reads or writes other agents' instruction
+# files or CI settings. This copy leaves the pointer block out, so map mode
+# writes only inside .playbook/, and names no such file.
+(skill / "assets" / "agents-block.md").unlink()
+edit("references/repo-map.md", "- The pointer block\n", "")
+edit("references/repo-map.md",
+     "`map` mode writes only inside `.playbook/` and adds one pointer block to the agent instruction file.",
+     "`map` mode writes only inside `.playbook/`.")
+edit("references/repo-map.md",
+     "2. Read the existing instruction files, `README.md`, CI workflows,",
+     "2. Read `README.md`, CI workflows,")
+edit("references/repo-map.md", "9. Add the pointer block.\n10. Report:", "9. Report:")
+edit_section("references/repo-map.md", "## The pointer block", "")
+edit("references/reading-the-repo.md",
+     "2. `CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`: project instructions for agents.\n"
+     "3. `README.md`, `CONTRIBUTING.md`, `Makefile`, `fastlane/Fastfile`, CI workflows under `.github/workflows/`:",
+     "2. `README.md`, `CONTRIBUTING.md`, `Makefile`, `fastlane/Fastfile` and the CI workflow files:")
+edit("references/project-facts.md", "## Tooling and instruction files", "## Tooling files")
+edit("references/project-facts.md",
+     "Podfile Cartfile .github/workflows ci_scripts CLAUDE.md AGENTS.md .github/copilot-instructions.md .playbook",
+     "Podfile Cartfile ci_scripts .playbook")
+edit("references/diff-audit.md", r"|Podfile|Cartfile|\.github/workflows/|", r"|Podfile|Cartfile|workflows/.*\.ya?ml$|")
+for f in skill.rglob("*.md"):
+    t = f.read_text(encoding="utf-8")
+    for bad in ("CLAUDE.md", "AGENTS.md", ".github", "pointer block", "agents-block"):
+        if bad in t:
+            fail(f"{f.relative_to(out)} still mentions {bad}")
+
 # Nothing in this copy may still point at the helper scripts.
 for f in skill.rglob("*.md"):
     t = f.read_text(encoding="utf-8")
