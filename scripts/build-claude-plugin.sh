@@ -105,7 +105,8 @@ meta["supportUrl"] = meta["repository"].rstrip("/") + "/issues"
 meta["documentationUrl"] = meta["homepage"]
 (out / ".claude-plugin").mkdir(parents=True)
 (out / ".claude-plugin" / "plugin.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-shutil.copy(root / ".claude-plugin" / "icon.png", out / ".claude-plugin" / "icon.png")
+# No icon: the directory refuses a new plugin's icon when a skill names an
+# image file, and the skills show screenshot and export examples.
 
 readme = (extra / "README.md").read_text(encoding="utf-8").replace("{{VERSION}}", meta["version"])
 (out / "README.md").write_text(readme, encoding="utf-8")
