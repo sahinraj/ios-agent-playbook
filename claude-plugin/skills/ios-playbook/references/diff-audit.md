@@ -57,5 +57,5 @@ git diff HEAD --unified=0 -- '*.swift' | grep -nE '^\+.*(DispatchQueue|DispatchG
 
 ```bash
 git diff HEAD --name-only | xargs grep -l '@Model' 2>/dev/null
-git diff HEAD --name-only | grep -E 'project\.pbxproj|\.entitlements$|Info\.plist$|PrivacyInfo\.xcprivacy$|Package\.(swift|resolved)$|Podfile|Cartfile|\.github/workflows/|\.xcconfig$'
+git diff HEAD --name-only | grep -E 'project\.pbxproj|\.entitlements$|Info\.plist$|PrivacyInfo\.xcprivacy$|Package\.(swift|resolved)$|Podfile|Cartfile|workflows/.*\.ya?ml$|\.xcconfig$'
 ```

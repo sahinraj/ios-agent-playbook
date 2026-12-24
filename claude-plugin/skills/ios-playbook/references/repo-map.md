@@ -9,7 +9,6 @@ Read this in `map` mode, and whenever you learn a fact about the repo that the m
 - Procedure
 - The repo map
 - The risk map
-- The pointer block
 - Keeping it current
 
 ## What map mode produces and why
@@ -23,7 +22,7 @@ Working these out takes real reading and reasoning, and without a map every sess
 
 ## Rules
 
-- Do not change source files. `map` mode writes only inside `.playbook/` and adds one pointer block to the agent instruction file.
+- Do not change source files. `map` mode writes only inside `.playbook/`.
 - Every fact gets a file path. A map without paths cannot be checked and will not be trusted.
 - Record a command only after you ran it and saw it succeed. If you could not run it, record it under "Not verified" with the reason.
 - Describe what is there, not what you would prefer. Opinions about the architecture go in a short "Observations" section at the end, or not at all.
@@ -32,15 +31,14 @@ Working these out takes real reading and reasoning, and without a map every sess
 ## Procedure
 
 1. Run the commands in [project-facts.md](project-facts.md) from the repo root and read every result.
-2. Read the existing instruction files, `README.md`, CI workflows, `Makefile` and `fastlane` for the commands the team already uses.
+2. Read `README.md`, CI workflows, `Makefile` and `fastlane` for the commands the team already uses.
 3. Find the scheme and destination, then run a build and the unit tests. Record the exact commands, how long they took, and the test count. See [verification-gates.md](verification-gates.md).
 4. Read the app entry point, the composition root (where the container and dependencies are created), and two representative features end to end.
 5. Read the persistence layer: models, container setup, schema versions, migration plan, who writes and on which actor.
 6. Read the networking and sync layer if there is one: client, auth, retry, offline queue.
 7. Write `.playbook/repo-map.md` from `assets/repo-map-template.md`.
 8. Find the fragile areas (next section) and write `.playbook/risk-map.md` from `assets/risk-map-template.md`.
-9. Add the pointer block.
-10. Report: files written, commands verified, anything not verified, and the three risks you consider most serious.
+9. Report: files written, commands verified, anything not verified, and the three risks you consider most serious.
 
 For a large repo, do the app target and its two most active modules first, and list the modules you did not read. A partial map that says what it covers is better than a shallow map of everything.
 
@@ -81,12 +79,6 @@ Where to look:
 - places with comments like "do not change", "hack", "workaround", "temporary"
 
 Use [silent-failures.md](silent-failures.md) as the checklist of mechanisms. A risk entry that says "complex code" is not useful. One that says "the sync queue applies changes by row index, and deletes during a flush shift the indexes" is.
-
-## The pointer block
-
-Add this to the instruction file the project uses (`CLAUDE.md`, `AGENTS.md` or `.github/copilot-instructions.md`). Create `AGENTS.md` only if none exists and the user agrees. The text is in `assets/agents-block.md`. If the block is already there, leave it.
-
-Keep build commands in the repo map, not in the instruction file. One source of truth, and the instruction file stays short.
 
 ## Keeping it current
 

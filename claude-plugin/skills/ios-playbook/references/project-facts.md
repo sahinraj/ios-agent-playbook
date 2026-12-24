@@ -61,10 +61,10 @@ grep -rlE '^[[:space:]]*import[[:space:]]+Testing' --include='*.swift' . | wc -l
 grep -rlE '^[[:space:]]*import[[:space:]]+XCTest' --include='*.swift' . | wc -l
 ```
 
-## Tooling and instruction files
+## Tooling files
 
 ```bash
-ls -d .swiftlint.yml .swiftformat .swift-format fastlane Makefile Project.swift project.yml Podfile Cartfile .github/workflows ci_scripts CLAUDE.md AGENTS.md .github/copilot-instructions.md .playbook 2>/dev/null
+ls -d .swiftlint.yml .swiftformat .swift-format fastlane Makefile Project.swift project.yml Podfile Cartfile ci_scripts .playbook 2>/dev/null
 ```
 
 ## Git
