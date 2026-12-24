@@ -38,7 +38,7 @@ The same process for every task fails in both directions. A full plan for a typo
 - **Shipped schema or migration.** A store that cannot be opened crashes the app at launch for every existing user, and tests that start from an empty store pass anyway.
 - **Isolation and `Sendable`.** The compiler checks what it can see. Callbacks from system frameworks, reentrancy across `await`, and task ordering are checked at run time or not at all.
 - **Sync, offline queues, background writes.** Failures here lose or duplicate data without crashing, often only under poor connectivity.
-- **Auth, Keychain, entitlements, signing, release configuration.** A mistake locks users out or fails at App Store submission, long after the change looked fine in the simulator.
+- **Auth, secure storage, entitlements, signing, release configuration.** A mistake locks users out or fails at App Store submission, long after the change looked fine in the simulator.
 - **Public API of a shared module.** You cannot see every caller, and some may be in other repositories.
 - **Deleting or rewriting user data.** There is no undo.
 - **Operational or safety data.** A wrong number that looks plausible is worse than a crash, because nobody notices.

@@ -42,7 +42,7 @@ High-risk triggers:
 - a SwiftData or Core Data schema or migration on a store that has shipped
 - actor isolation, `Sendable` conformance, or moving work between actors
 - sync, offline queues, conflict resolution or background writes
-- auth, Keychain, entitlements, signing, privacy manifests or release configuration
+- auth, secure storage, entitlements, signing, privacy manifests or release configuration
 - the public API of a shared package or module
 - deleting or rewriting user data
 - data a user relies on for an operational or safety decision
