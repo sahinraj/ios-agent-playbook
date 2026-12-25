@@ -109,12 +109,14 @@ final class Sync: @unchecked Sendable {
 
     func run() async {
         let url = URL(string: "https://example.com")!
+        let token: String = "tok-in-unwrap-line"; _ = url.host!
         let data = try! Data(contentsOf: url)
         print(data.count)
         Task {
             try await Task.sleep(for: .seconds(1))
         }
         // TODO: handle errors
+        // TODO: remove password = "hunter2-plaintext"
         // swiftlint:disable:next force_cast
         let apiKey = "abc123"
         let nonEmpty = data.count != 0
@@ -168,10 +170,14 @@ expect "$audit" '`App/New.swift:4`' "untracked file is audited"
 expect "$audit" '### Legacy concurrency (1)' "legacy concurrency"
 expect "$audit" '### Unstructured tasks (1)' "unstructured task"
 expect "$audit" '### Debug output (1)' "print"
-expect "$audit" '### TODO, FIXME, HACK (1)' "todo"
+expect "$audit" '### TODO, FIXME, HACK (2)' "todo"
 expect "$audit" '### fatalError and preconditionFailure (1)' "fatalError"
 expect "$audit" '### Sleeps (1)' "sleep"
-expect "$audit" '### String literal assigned to something named like a secret (1)' "secret"
+expect "$audit" '### String literal assigned to something named like a secret (2)' "secret"
+expect "$audit" '`App/Sync.swift:18` (line not shown, it may hold a secret)' "a secret is listed by file and line"
+refute "$audit" 'abc123' "a secret value is never printed"
+refute "$audit" 'hunter2-plaintext' "a secret in a TODO comment is never printed"
+refute "$audit" 'tok-in-unwrap-line' "a secret on a force unwrap line is never printed"
 expect "$audit" '### Files with @Model types changed or removed (1)' "model file"
 expect "$audit" '`App/Trip.swift`' "model file name"
 expect "$audit" '### Sensitive files changed (1)' "sensitive file"

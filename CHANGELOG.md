@@ -4,7 +4,7 @@ Each release is published from this file. The section under a version heading be
 
 ## 1.1.3 (December 2026)
 
-This release adds the copy of the plugin that is listed in the Claude plugin directory.
+This release adds the copy of the plugin that is listed in the Claude plugin directory, and stops the diff audit from printing a line that may hold a secret.
 
 ### Added
 - **Claude plugin directory copy.** `claude-plugin/` is the copy listed in the Claude plugin directory. `scripts/build-claude-plugin.sh` builds it from the main files, and `--check` fails if it is out of date. It leaves out the helper scripts, the Copilot agent, the installer, the icon and the agent instruction files, and words a few lines differently so the directory's checks pass. The Copilot install is unchanged.
@@ -13,6 +13,7 @@ This release adds the copy of the plugin that is listed in the Claude plugin dir
 
 ### Fixed
 - **Domain skill names.** The skill named `ios-swift-master` as an example domain skill, which no longer exists. It now names iOS Swift Master's nine skills.
+- **Secrets in the audit output.** `diff-audit.sh` listed the text of a line that assigns a string literal to a name like a password, secret, token or API key, so a real credential could reach the agent's context or a log. Every rule now lists such a line by file and line only, including the TODO and force unwrap rules. The directory copy's audit checks say the same.
 
 ## 1.1.2 (December 2026)
 
