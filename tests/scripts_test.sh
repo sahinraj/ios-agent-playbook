@@ -185,7 +185,7 @@ expect "$audit" '`App.xcodeproj/project.pbxproj`' "project file"
 refute "$audit" 'data.count != 0' "inequality is not a force unwrap"
 
 # Secrets: every common declaration form is hidden. Each line also carries TODO,
-# so the TODO rule would print it if redaction missed it. Values are SV01..SV30.
+# so the TODO rule would print it if redaction missed it. Values are SV01..SV37.
 srepo="$TEST_ROOT/secrets"
 mkdir -p "$srepo/App"
 git -C "$srepo" init --quiet
@@ -243,25 +243,36 @@ enum Keys {
 
         "SV29-after-comment" // TODO
     static let mirror = URL(string: "https://alice:SV30-userinfo@example.com")! // TODO
+    static let gitlab = "glpat-SV31abcdefgh" // TODO
+    static let npm = "npm_SV32abcdefgh" // TODO
+    static let sendgrid = "SG.SV33abcdefgh.ijklmnop" // TODO
+    static let basic = ["X-Auth": "Basic U1YzNGFiY2RlZg=="] // TODO
+    static let storage = "DefaultEndpointsProtocol=https;AccountKey=SV35-azure" // TODO
+    static let dbURL = "postgres://app:SV36-db@db.example.com/app" // TODO
+    static let appKey = "SV37-app-key" // TODO
+    // TODO: SV38 is not a secret, the word token in a comment hides it
+    static let note = "release notes" // TODO
     // TODO: tidy the layout
 }
 EOF
 printf 'API_KEY = SV25-xcconfig\n' > "$srepo/App/Secrets.xcconfig"
 saudit="$(cd "$srepo" && PLAYBOOK_AUDIT_MAX=100 bash "$SCRIPTS/diff-audit.sh")"
-for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 25 26 27 28 29 30; do
+for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 25 26 27 28 29 30 31 32 33 34 35 36 37; do
   refute "$saudit" "SV$n" "secret value SV$n is never printed"
 done
 refute "$saudit" 'BEGIN PRIVATE KEY' "a PEM header is never printed"
 expect "$saudit" 'SV24-plain-text TODO' "a plain multi-line literal is still shown"
 expect "$saudit" '// TODO: tidy the layout' "a line with no secret is still shown"
-expect "$saudit" '### Possible secrets in source (28)' "every secret form is listed"
+expect "$saudit" '### Possible secrets in source (35)' "every secret form is listed"
 expect "$saudit" '`App/Keys.swift:14` (line not shown, it may hold a secret)' "a value on the next line is listed"
 expect "$saudit" '`App/Keys.swift:15` (line not shown, it may hold a secret)' "a multi-line secret declaration is listed"
 expect "$saudit" '`App/Keys.swift:17` (line not shown, it may hold a secret)' "a multi-line literal body is hidden"
 expect "$saudit" '`App/Keys.swift:23` (line not shown, it may hold a secret)' "a plist value in a string is listed"
 expect "$saudit" '`App/Keys.swift:46` (line not shown, it may hold a secret)' "a value after a comment and a blank line is listed"
 expect "$saudit" '`App/Keys.swift:47` (line not shown, it may hold a secret)' "a URL with a user and password is listed"
-expect "$saudit" '### TODO, FIXME, HACK (34)' "every TODO line is still counted"
+expect "$saudit" '`App/Keys.swift:52` (line not shown, it may hold a secret)' "a connection string key is listed"
+expect "$saudit" '`App/Keys.swift:56` static let note = "release notes" // TODO' "a plain string after the new forms is still shown"
+expect "$saudit" '### TODO, FIXME, HACK (43)' "every TODO line is still counted"
 expect "$saudit" '`App/Secrets.xcconfig`' "an xcconfig is listed by name only"
 # A line added inside a multi-line literal whose opening line did not change.
 git -C "$srepo" add -A

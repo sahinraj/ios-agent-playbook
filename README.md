@@ -335,7 +335,7 @@ Run `./install.sh verify` after editing. It checks the description length, the l
 | Skill not listed | Folder name and `name:` must both be `ios-playbook`. Run `./install.sh verify`. In Claude Code, restart once if the skills folder is new. |
 | Skill listed but not used on its own | Invoke it with `/ios-playbook`, or say "plan first" or "use the playbook". For always-on behavior, do a project install so the managed block is in the instruction file. |
 | The agent over-plans small edits | It should size them as trivial. If it does not, start the request with "trivial:" or tighten step 0 for your team. |
-| Scripts are not found | The skill refers to them as `${CLAUDE_SKILL_DIR}/scripts/...`. In tools that do not fill in that variable, the agent is told to look in the skill's `scripts/` folder. With a project install that is `.github/skills/ios-playbook/scripts/`. |
+| Scripts are not found | The skill refers to them as `<skill-dir>/scripts/...`, where `<skill-dir>` is the folder that holds its `SKILL.md`. Claude Code also provides that folder as `${CLAUDE_SKILL_DIR}`. With a project install that is `.github/skills/ios-playbook/scripts/`. |
 | Claude Code asks before running a helper script | Expected the first time. Both scripts are read-only, so you can allow them for the project. |
 | Gates cannot run | No Xcode or simulator where the agent runs. The report lists them under "Not verified" with the commands. Run those yourself, or connect a build tool. |
 | The advisor never fires | See the checklist at the end of [guides/model-handoff.md](guides/model-handoff.md). |

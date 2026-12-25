@@ -63,10 +63,10 @@ def edit_section(rel, heading, new):
     p.write_text(text[:m.start()] + new + text[m.end():], encoding="utf-8")
 
 edit("SKILL.md",
-     'run `bash "${CLAUDE_SKILL_DIR}/scripts/project-facts.sh"` from the repo root. If your tool does not fill in that variable, the script is in `scripts/` inside this skill\'s folder. It prints',
+     'run `bash "<skill-dir>/scripts/project-facts.sh"` from the repo root, where `<skill-dir>` is the folder that contains this skill\'s `SKILL.md` (Claude Code also provides it as `${CLAUDE_SKILL_DIR}`). It prints',
      "collect the project facts with the read-only commands in [references/project-facts.md](references/project-facts.md), from the repo root. They show")
 edit("SKILL.md",
-     'You ran `bash "${CLAUDE_SKILL_DIR}/scripts/diff-audit.sh"` and read',
+     'You ran `bash "<skill-dir>/scripts/diff-audit.sh"` and read',
      "You ran the checks in [references/diff-audit.md](references/diff-audit.md) and read")
 edit("SKILL.md",
      "| [references/reading-the-repo.md](references/reading-the-repo.md) | Finding settings, schemes, patterns, taking a baseline |\n",
