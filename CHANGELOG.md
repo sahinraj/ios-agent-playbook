@@ -2,6 +2,13 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## 1.1.5 (December 2026)
+
+This comes from GitHub Copilot's next review of the awesome-copilot submission.
+
+### Fixed
+- **Continued secrets in the audit.** `diff-audit.sh` hid only the first line after a secret-named line, so a later piece of a secret split over several lines, such as the third line of `"a" +`, `"b" +`, `"c" // TODO`, could print through the TODO rule. It now hides every line of a secret expression until it ends: a value after `=` or `:`, a `+` or `??` at the end of a line or the start of the next, or an open `(` or `[`, even past a comment. The body of a secret declared with braces, such as a computed `var apiKey: String {` or a `let token = {` closure, is hidden to its closing brace, while a function named after a secret still shows its body. A line after the expression still prints. Each form has a test.
+
 ## 1.1.4 (December 2026)
 
 These come from GitHub Copilot's later reviews of the awesome-copilot submission.
