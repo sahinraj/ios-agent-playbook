@@ -2,6 +2,13 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## 1.1.6 (December 2026)
+
+This comes from GitHub Copilot's next review of the awesome-copilot submission.
+
+### Fixed
+- **Multi-line literals in the audit.** `diff-audit.sh` took any `"""` as the end of a secret multi-line literal. In a raw literal such as `#"""`, a `"""` inside the text is string content, and so is an escaped `\"""` in a plain one, but both ended the hiding and let the next lines print. A literal now ends only at its own delimiter, `"""` followed by the same number of `#` it opened with. When a literal closes inside a secret closure or a continued expression, the rest of that closure or expression stays hidden. An assignment that opens a body, such as `password = switch mode {`, is hidden to its closing brace like a declaration. Each form has a test.
+
 ## 1.1.5 (December 2026)
 
 This comes from GitHub Copilot's next review of the awesome-copilot submission.
