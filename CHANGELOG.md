@@ -2,6 +2,14 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## 1.1.4 (December 2026)
+
+These come from GitHub Copilot's later reviews of the awesome-copilot submission.
+
+### Fixed
+- **Script paths outside Claude Code.** The skill told the agent to run `bash "${CLAUDE_SKILL_DIR}/scripts/..."`, but only Claude Code sets that variable, so in Copilot the command pointed at `/scripts/`. It now uses `<skill-dir>`, the folder that holds `SKILL.md`, as the references already did.
+- **More secret forms in the audit.** `diff-audit.sh` now also hides a line that holds a basic auth header, a GitLab, npm or SendGrid token, or a connection string, or that names an account, app, service or webhook key. It follows a multi-line literal or a next-line value past a line the change kept, and hides the line after a secret-named line that ends in `+`, `??`, `(`, `[` or `,`. Each form has a test.
+
 ## 1.1.3 (December 2026)
 
 This release adds the copy of the plugin that is listed in the Claude plugin directory, and stops the diff audit from printing a line that may hold a secret.

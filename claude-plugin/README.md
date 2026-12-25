@@ -2,7 +2,7 @@
 
 A planning, slicing and verification playbook for AI coding agents doing iOS, iPadOS and macOS work in Swift, SwiftUI and SwiftData. It is one skill with five modes that makes the agent size the risk, read the project before planning, work in small verified slices and report with evidence.
 
-Version 1.1.3. Source, changelog and other install options: https://github.com/sahinraj/ios-agent-playbook
+Version 1.1.4. Source, changelog and other install options: https://github.com/sahinraj/ios-agent-playbook
 
 ## Use it
 

@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-VERSION="1.1.3"
+VERSION="1.1.4"
 SKILL_NAME="ios-playbook"
 AGENT_FILE="ios-playbook.agent.md"
 INSTRUCTIONS_FILE="ios-playbook.instructions.md"
