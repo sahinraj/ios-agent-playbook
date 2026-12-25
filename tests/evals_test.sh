@@ -23,7 +23,7 @@ for task in "$ROOT"/evals/tasks/*/; do
     pattern="${line%%$'\t'*}"
     pattern="${pattern:2}"
     status=0
-    printf '' | grep -Eq -- "$pattern" || status=$?
+    grep -Eq -- "$pattern" </dev/null || status=$?
     [[ "$status" -le 1 ]] || fail "invalid regex in $task: $pattern"
   done <"$task/checks.txt"
 done

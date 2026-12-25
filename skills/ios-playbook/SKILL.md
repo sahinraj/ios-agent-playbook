@@ -186,4 +186,4 @@ Templates for the plan, report, repo map and risk map are in `assets/`.
 
 ## Domain skills
 
-This playbook is process only. For Swift, SwiftUI and SwiftData knowledge, load a domain skill if one is installed, for example `ios-swift-master`, or separate concurrency, SwiftUI, SwiftData, testing and debugging skills. If none is installed, rely on the project's own conventions and verify API availability against the deployment target before using anything new.
+This playbook is process only. For Swift, SwiftUI and SwiftData knowledge, load a domain skill if one is installed, for example iOS Swift Master's `swift-language`, `swift-concurrency`, `swiftui`, `swiftdata`, `ios-app-architecture`, `ios-testing-debugging`, `ios-accessibility-localization`, `ios-platform-features` and `ios-version-upgrades` skills, or your own concurrency, SwiftUI, SwiftData, testing and debugging skills. If none is installed, rely on the project's own conventions and verify API availability against the deployment target before using anything new.

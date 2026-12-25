@@ -109,12 +109,14 @@ final class Sync: @unchecked Sendable {
 
     func run() async {
         let url = URL(string: "https://example.com")!
+        let token: String = "tok-in-unwrap-line"; _ = url.host!
         let data = try! Data(contentsOf: url)
         print(data.count)
         Task {
             try await Task.sleep(for: .seconds(1))
         }
         // TODO: handle errors
+        // TODO: remove password = "hunter2-plaintext"
         // swiftlint:disable:next force_cast
         let apiKey = "abc123"
         let nonEmpty = data.count != 0
@@ -168,15 +170,107 @@ expect "$audit" '`App/New.swift:4`' "untracked file is audited"
 expect "$audit" '### Legacy concurrency (1)' "legacy concurrency"
 expect "$audit" '### Unstructured tasks (1)' "unstructured task"
 expect "$audit" '### Debug output (1)' "print"
-expect "$audit" '### TODO, FIXME, HACK (1)' "todo"
+expect "$audit" '### TODO, FIXME, HACK (2)' "todo"
 expect "$audit" '### fatalError and preconditionFailure (1)' "fatalError"
 expect "$audit" '### Sleeps (1)' "sleep"
-expect "$audit" '### String literal assigned to something named like a secret (1)' "secret"
+expect "$audit" '### Possible secrets in source (3)' "secret"
+expect "$audit" '`App/Sync.swift:18` (line not shown, it may hold a secret)' "a secret is listed by file and line"
+refute "$audit" 'abc123' "a secret value is never printed"
+refute "$audit" 'hunter2-plaintext' "a secret in a TODO comment is never printed"
+refute "$audit" 'tok-in-unwrap-line' "a secret on a force unwrap line is never printed"
 expect "$audit" '### Files with @Model types changed or removed (1)' "model file"
 expect "$audit" '`App/Trip.swift`' "model file name"
 expect "$audit" '### Sensitive files changed (1)' "sensitive file"
 expect "$audit" '`App.xcodeproj/project.pbxproj`' "project file"
 refute "$audit" 'data.count != 0' "inequality is not a force unwrap"
+
+# Secrets: every common declaration form is hidden. Each line also carries TODO,
+# so the TODO rule would print it if redaction missed it. Values are SV01..SV30.
+srepo="$TEST_ROOT/secrets"
+mkdir -p "$srepo/App"
+git -C "$srepo" init --quiet
+git -C "$srepo" config user.email "test@example.com"
+git -C "$srepo" config user.name "Test"
+git -C "$srepo" config commit.gpgsign false
+printf 'import Foundation\n' > "$srepo/App/Keys.swift"
+git -C "$srepo" add -A
+git -C "$srepo" commit --quiet -m "baseline"
+cat > "$srepo/App/Keys.swift" <<'EOF'
+import Foundation
+
+enum Keys {
+    static let API_KEY = "SV01-upper" // TODO
+    static let token: String? = "SV02-optional" // TODO
+    static var password: String! = "SV03-iuo" // TODO
+    static let apiKey = #"SV04-raw"# // TODO
+    private static let clientSecret = "SV05-private" // TODO
+	static let ACCESS_TOKEN = "SV06-tab-indented" // TODO
+    static let headers = ["Authorization": "Bearer SV07abcdefghijkl"] // TODO
+    static let config = ["api_key": "SV08-dictionary"] // TODO
+    static let env = "API_KEY=SV09-env-style" // TODO
+    static let signingKey = // TODO
+        "SV10-next-line" // TODO
+    static let privateKeyPEM = """ // TODO
+        -----BEGIN PRIVATE KEY----- TODO
+        SV11-multiline-body TODO
+        """
+    static let header = "ghp_SV12abcdefghijklmn" // TODO
+    static let aws = "AKIASV13ABCDEFGH" // TODO
+    static let blob = "SV14aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" // TODO
+    static let jwt = "eyJSV15abc.def456ghi.jkl" // TODO
+    static let plist = "<key>Password</key><string>SV16-plist</string>" // TODO
+    static let settings: [String: String] = [
+        "passphrase":
+            "SV17-dictionary-next-line", // TODO
+    ]
+    // TODO: PASSWORD = "SV18-in-comment"
+    static func check(_ token: String) -> Bool { token == "SV19-compare" } // TODO
+    static func log() { print("Bearer SV20abcdefghijkl") }
+    static let sk = "sk-SV21abcdefghijkl" // TODO
+    static var Secret_Value: String = "SV22-mixed-case" // TODO
+    static let credentials = (user: "me", passcode: "SV23-tuple") // TODO
+    static let multi = """
+        SV24-plain-text TODO
+        """
+    static let stripe = "sk_live_SV26abc" // TODO
+    static let hook = "https://hooks.slack.com/services/SV27" // TODO
+    static let authKey = "SV28-auth-key" // TODO
+    static let cert = """
+        BASE
+        """
+    static let refreshToken = // TODO
+        // TODO: rotate before release
+
+        "SV29-after-comment" // TODO
+    static let mirror = URL(string: "https://alice:SV30-userinfo@example.com")! // TODO
+    // TODO: tidy the layout
+}
+EOF
+printf 'API_KEY = SV25-xcconfig\n' > "$srepo/App/Secrets.xcconfig"
+saudit="$(cd "$srepo" && PLAYBOOK_AUDIT_MAX=100 bash "$SCRIPTS/diff-audit.sh")"
+for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 25 26 27 28 29 30; do
+  refute "$saudit" "SV$n" "secret value SV$n is never printed"
+done
+refute "$saudit" 'BEGIN PRIVATE KEY' "a PEM header is never printed"
+expect "$saudit" 'SV24-plain-text TODO' "a plain multi-line literal is still shown"
+expect "$saudit" '// TODO: tidy the layout' "a line with no secret is still shown"
+expect "$saudit" '### Possible secrets in source (28)' "every secret form is listed"
+expect "$saudit" '`App/Keys.swift:14` (line not shown, it may hold a secret)' "a value on the next line is listed"
+expect "$saudit" '`App/Keys.swift:15` (line not shown, it may hold a secret)' "a multi-line secret declaration is listed"
+expect "$saudit" '`App/Keys.swift:17` (line not shown, it may hold a secret)' "a multi-line literal body is hidden"
+expect "$saudit" '`App/Keys.swift:23` (line not shown, it may hold a secret)' "a plist value in a string is listed"
+expect "$saudit" '`App/Keys.swift:46` (line not shown, it may hold a secret)' "a value after a comment and a blank line is listed"
+expect "$saudit" '`App/Keys.swift:47` (line not shown, it may hold a secret)' "a URL with a user and password is listed"
+expect "$saudit" '### TODO, FIXME, HACK (34)' "every TODO line is still counted"
+expect "$saudit" '`App/Secrets.xcconfig`' "an xcconfig is listed by name only"
+# A line added inside a multi-line literal whose opening line did not change.
+git -C "$srepo" add -A
+git -C "$srepo" commit --quiet -m "secrets"
+sed 's/^        BASE$/        U1YyOUFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFla0123456789 TODO/' "$srepo/App/Keys.swift" > "$srepo/App/Keys.tmp"
+mv "$srepo/App/Keys.tmp" "$srepo/App/Keys.swift"
+caudit="$(cd "$srepo" && bash "$SCRIPTS/diff-audit.sh")"
+expect "$caudit" '### TODO, FIXME, HACK (1)' "the changed literal line is audited"
+refute "$caudit" 'U1YyOUFCQ0RF' "a key-shaped line in an unchanged literal is never printed"
 
 # Strict mode turns blockers into a failing exit code.
 if (cd "$repo" && PLAYBOOK_AUDIT_STRICT=1 bash "$SCRIPTS/diff-audit.sh" >/dev/null); then

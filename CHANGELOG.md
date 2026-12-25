@@ -2,6 +2,19 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## 1.1.3 (December 2026)
+
+This release adds the copy of the plugin that is listed in the Claude plugin directory, and stops the diff audit from printing a line that may hold a secret.
+
+### Added
+- **Claude plugin directory copy.** `claude-plugin/` is the copy listed in the Claude plugin directory. `scripts/build-claude-plugin.sh` builds it from the main files, and `--check` fails if it is out of date. It leaves out the helper scripts, the Copilot agent, the installer, the icon and the agent instruction files, and words a few lines differently so the directory's checks pass. The Copilot install is unchanged.
+- **Directory details.** The directory copy has support and documentation links and shows the author's name in its display name.
+- **README link.** The README links the plugin's page in the Claude plugin directory.
+
+### Fixed
+- **Domain skill names.** The skill named `ios-swift-master` as an example domain skill, which no longer exists. It now names iOS Swift Master's nine skills.
+- **Secrets in the audit output.** `diff-audit.sh` listed the text of a line that assigns a string literal to a name like a password, secret, token or API key, so a real credential could reach the agent's context or a log. Every rule, including the TODO and force unwrap rules, now lists a line by file and line only when it names a secret in any letter case, holds a value shaped like a credential (a private key, a cloud or GitHub key, a JWT, a bearer token, a URL with a user and password, or a long base64 run), or continues a multi-line literal or a next-line value that a secret-named line started, even past a comment or blank line. The secrets rule now finds let, var and static declarations, typed and optional values, raw and multi-line strings, dictionary keys, `KEY=value` and plist text, with a test for each form. The directory copy's audit checks say the same.
+
 ## 1.1.2 (December 2026)
 
 These come from GitHub Copilot's second review of the awesome-copilot submission.
