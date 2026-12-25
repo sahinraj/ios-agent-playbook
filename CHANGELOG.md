@@ -2,6 +2,18 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## 1.1.3 (December 2026)
+
+This release adds the copy of the plugin that is listed in the Claude plugin directory.
+
+### Added
+- **Claude plugin directory copy.** `claude-plugin/` is the copy listed in the Claude plugin directory. `scripts/build-claude-plugin.sh` builds it from the main files, and `--check` fails if it is out of date. It leaves out the helper scripts, the Copilot agent, the installer, the icon and the agent instruction files, and words a few lines differently so the directory's checks pass. The Copilot install is unchanged.
+- **Directory details.** The directory copy has support and documentation links and shows the author's name in its display name.
+- **README link.** The README links the plugin's page in the Claude plugin directory.
+
+### Fixed
+- **Domain skill names.** The skill named `ios-swift-master` as an example domain skill, which no longer exists. It now names iOS Swift Master's nine skills.
+
 ## 1.1.2 (December 2026)
 
 These come from GitHub Copilot's second review of the awesome-copilot submission.
