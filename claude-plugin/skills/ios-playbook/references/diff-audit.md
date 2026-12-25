@@ -44,7 +44,7 @@ git diff HEAD --unified=0 -- '*Tests*.swift' | grep -nE '^-.*(func[[:space:]]+te
 - **TODO, FIXME, HACK:** finish it, or move it to the follow-ups in the report.
 - **`fatalError` and `preconditionFailure`:** confirm the state is truly unreachable.
 - **Sleeps:** `Task.sleep`, `Thread.sleep`, `sleep(`, `usleep(`. In tests this makes them slow and flaky.
-- **Hard-coded secrets:** a string literal assigned to a name like a password, secret, token or API key. These belong in secure storage or configuration, not in source. Name only the file and line of such a hit in the report, never its value.
+- **Hard-coded secrets:** a literal value given to a name like a password, secret, token or API key in any letter case (declarations, dictionary keys, `KEY=value` and plist text), or a value shaped like a credential. These belong in secure storage or configuration, not in source. Name only the file and line of such a hit in the report, never its value.
 
 ```bash
 git diff HEAD --unified=0 -- '*.swift' | grep -nE '^\+.*(DispatchQueue|DispatchGroup|DispatchSemaphore|OperationQueue|Task\.detached|NSLock|os_unfair_lock|Task[[:space:]]*\{|print\(|debugPrint\(|dump\(|NSLog\(|TODO|FIXME|HACK|fatalError\(|preconditionFailure\(|sleep\()'

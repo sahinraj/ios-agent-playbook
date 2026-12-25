@@ -13,7 +13,7 @@ This release adds the copy of the plugin that is listed in the Claude plugin dir
 
 ### Fixed
 - **Domain skill names.** The skill named `ios-swift-master` as an example domain skill, which no longer exists. It now names iOS Swift Master's nine skills.
-- **Secrets in the audit output.** `diff-audit.sh` listed the text of a line that assigns a string literal to a name like a password, secret, token or API key, so a real credential could reach the agent's context or a log. Every rule now lists such a line by file and line only, including the TODO and force unwrap rules. The directory copy's audit checks say the same.
+- **Secrets in the audit output.** `diff-audit.sh` listed the text of a line that assigns a string literal to a name like a password, secret, token or API key, so a real credential could reach the agent's context or a log. Every rule, including the TODO and force unwrap rules, now lists a line by file and line only when it names a secret in any letter case, holds a value shaped like a credential (a private key, a cloud or GitHub key, a JWT, a bearer token or a long base64 run), or continues a multi-line literal or a next-line value that a secret-named line started. The secrets rule now finds let, var and static declarations, typed and optional values, raw and multi-line strings, dictionary keys, `KEY=value` and plist text, with a test for each form. The directory copy's audit checks say the same.
 
 ## 1.1.2 (December 2026)
 
