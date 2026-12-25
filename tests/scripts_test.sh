@@ -185,7 +185,7 @@ expect "$audit" '`App.xcodeproj/project.pbxproj`' "project file"
 refute "$audit" 'data.count != 0' "inequality is not a force unwrap"
 
 # Secrets: every common declaration form is hidden. Each line also carries TODO,
-# so the TODO rule would print it if redaction missed it. Values are SV01..SV46.
+# so the TODO rule would print it if redaction missed it. Values are SV01..SV50.
 srepo="$TEST_ROOT/secrets"
 mkdir -p "$srepo/App"
 git -C "$srepo" init --quiet
@@ -276,18 +276,38 @@ enum Keys {
     func refreshToken() {
         let note = "shown-in-func" // TODO
     }
+    static let password = switch mode {
+    case .production: "SV47a-switch" // TODO rotate
+    default: "SV47b" // TODO
+    }
+    static let apiKey2 = #"""
+        SV48a """ // TODO
+        print("SV48b") // TODO
+        """#
+    static let label2 = "shown-after-raw" // TODO
+    static let refreshToken2 = """
+        SV49a \""" // TODO
+        SV49b // TODO
+        """
+    static let clientSecret2: String = {
+        let s = """
+            SV50a // TODO
+            """
+        return s + "SV50b" // TODO
+    }()
+    static let label3 = "shown-after-body" // TODO
     // TODO: tidy the layout
 }
 EOF
 printf 'API_KEY = SV25-xcconfig\n' > "$srepo/App/Secrets.xcconfig"
 saudit="$(cd "$srepo" && PLAYBOOK_AUDIT_MAX=100 bash "$SCRIPTS/diff-audit.sh")"
-for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 25 26 27 28 29 30 31 32 33 34 35 36 37 40 41 42 43 44 45 46; do
+for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 25 26 27 28 29 30 31 32 33 34 35 36 37 40 41 42 43 44 45 46 47 48 49 50; do
   refute "$saudit" "SV$n" "secret value SV$n is never printed"
 done
 refute "$saudit" 'BEGIN PRIVATE KEY' "a PEM header is never printed"
 expect "$saudit" 'SV24-plain-text TODO' "a plain multi-line literal is still shown"
 expect "$saudit" '// TODO: tidy the layout' "a line with no secret is still shown"
-expect "$saudit" '### Possible secrets in source (43)' "every secret form is listed"
+expect "$saudit" '### Possible secrets in source (45)' "every secret form is listed"
 expect "$saudit" '`App/Keys.swift:14` (line not shown, it may hold a secret)' "a value on the next line is listed"
 expect "$saudit" '`App/Keys.swift:15` (line not shown, it may hold a secret)' "a multi-line secret declaration is listed"
 expect "$saudit" '`App/Keys.swift:17` (line not shown, it may hold a secret)' "a multi-line literal body is hidden"
@@ -305,8 +325,16 @@ expect "$saudit" 'static let label = "shown-after-chain"' "a line after a finish
 expect "$saudit" '`App/Keys.swift:73` (line not shown, it may hold a secret)' "a secret computed property body is listed"
 expect "$saudit" '`App/Keys.swift:76` (line not shown, it may hold a secret)' "a secret closure body is listed"
 expect "$saudit" 'let note = "shown-in-func"' "a function named after a secret still shows its body"
+expect "$saudit" '`App/Keys.swift:82` (line not shown, it may hold a secret)' "a secret switch expression body is listed"
+expect "$saudit" '`App/Keys.swift:86` (line not shown, it may hold a secret)' "a quote run inside a raw literal does not end it"
+expect "$saudit" '`App/Keys.swift:87` (line not shown, it may hold a secret)' "a raw literal stays hidden to its own delimiter"
+expect "$saudit" 'static let label2 = "shown-after-raw"' "a line after a raw literal is still shown"
+expect "$saudit" '`App/Keys.swift:92` (line not shown, it may hold a secret)' "an escaped quote run does not end a literal"
+expect "$saudit" '`App/Keys.swift:96` (line not shown, it may hold a secret)' "a literal inside a secret closure is hidden"
+expect "$saudit" '`App/Keys.swift:98` (line not shown, it may hold a secret)' "a secret closure stays hidden after a literal inside it"
+expect "$saudit" 'static let label3 = "shown-after-body"' "a line after a secret closure is still shown"
 expect "$saudit" '`App/Keys.swift:56` static let note = "release notes" // TODO' "a plain string after the new forms is still shown"
-expect "$saudit" '### TODO, FIXME, HACK (56)' "every TODO line is still counted"
+expect "$saudit" '### TODO, FIXME, HACK (66)' "every TODO line is still counted"
 expect "$saudit" '`App/Secrets.xcconfig`' "an xcconfig is listed by name only"
 # A line added inside a multi-line literal whose opening line did not change.
 git -C "$srepo" add -A
