@@ -2,6 +2,11 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## 1.1.7 (December 2026)
+
+### Changed
+- **The Copilot agent reads iOS Swift Master's skills.** Copilot runs one custom agent at a time, so choosing the iOS Playbook agent left out Swift Master's code rules. The agent now looks for Swift Master's nine skills in the same places it looks for this skill and reads the ones that fit the files being changed. It still runs every gate, since a skill's own checks never replace a real build and tests.
+
 ## 1.1.6 (December 2026)
 
 This comes from GitHub Copilot's next review of the awesome-copilot submission.
