@@ -288,7 +288,7 @@ cd ~/path/to/YourApp
 "$SCRIPTS/diff-audit.sh" main                     # everything since the branch left main
 ```
 
-`diff-audit.sh` lists, with file and line: new concurrency silencers, `try!` and `as!`, lint suppressions, disabled or removed tests, possible force unwraps, legacy concurrency, unstructured tasks, debug output, sleeps, changed `@Model` files and changed project, signing, privacy and CI files. Set `PLAYBOOK_AUDIT_STRICT=1` to make it exit 1 on blockers, for a pre-push hook or CI.
+`diff-audit.sh` lists, with file and line: new concurrency silencers, `try!` and `as!`, lint suppressions, disabled or removed tests, possible force unwraps, legacy concurrency, unstructured tasks, debug output, sleeps, changed `@Model` files and changed project, signing, privacy and CI files. A line that may hold a secret is listed by file and line only, and in the lines it prints a quoted value with no spaces shows as `"***"`. Set `PLAYBOOK_AUDIT_STRICT=1` to make it exit 1 on blockers, for a pre-push hook or CI.
 
 ## Benchmark
 
