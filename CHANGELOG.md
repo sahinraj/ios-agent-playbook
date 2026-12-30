@@ -2,6 +2,14 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## Unreleased
+
+This comes from GitHub Copilot's review of the awesome-copilot submission.
+
+### Fixed
+- **More secret forms in the audit.** `diff-audit.sh` printed a secret's value when it followed a comment and a `=` on the next line (`let token: String // per build` then `= "..."`), when a comment had no space before it, and in the body of a function named after a secret that returns a value (`func apiKey() -> String {`) or of a closure that opens after `in`, on its own line or after a call (`let key = make { seed in`). Each now stays hidden to its end, past comments of either kind. As a backstop, a quoted value with no spaces now prints as `"***"` in every line the audit shows, so a key the rules miss is still not printed. Quoted text with spaces, such as a message, still shows. Each form has a test.
+- **Conditional build settings in project facts.** `project-facts.sh` left out a setting with a condition in a project file, such as `"SWIFT_VERSION[sdk=iphoneos*]" = 6.0`, and misread one with two conditions. Each value is now listed with its condition, so `SWIFT_VERSION` shows `6.0 for [sdk=iphoneos*]` beside its other values. Conditional upcoming feature flags are listed too.
+
 ## 1.1.7 (December 2026)
 
 ### Changed

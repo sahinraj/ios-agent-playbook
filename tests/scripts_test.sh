@@ -48,6 +48,26 @@ expect "$facts" '`.swiftlint.yml`: SwiftLint' "tooling"
 refute "$facts" 'ShouldBeIgnored' "DerivedData must be skipped"
 refute "$facts" 'project.xcworkspace' "the workspace inside the project is not a workspace"
 
+# Conditional settings: a quoted key with a condition in a project file, and
+# one or more conditions in an .xcconfig, are listed with their condition.
+cond="$TEST_ROOT/conditional"
+mkdir -p "$cond/Cond.xcodeproj"
+cat > "$cond/Cond.xcodeproj/project.pbxproj" <<'EOF'
+		buildSettings = {
+				"SWIFT_VERSION[sdk=iphoneos*]" = 6.0;
+				SWIFT_VERSION = 5.0;
+				"SWIFT_STRICT_CONCURRENCY[sdk=macosx*][arch=arm64]" = complete;
+				"SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY[sdk=iphoneos*]" = YES;
+			};
+EOF
+printf 'SWIFT_TREAT_WARNINGS_AS_ERRORS[config=Release] = YES // release only\nSWIFT_DEFAULT_ACTOR_ISOLATION[sdk=iphoneos*][arch=*] = MainActor\n' > "$cond/Cond.xcconfig"
+cfacts="$(bash "$SCRIPTS/project-facts.sh" "$cond")"
+expect "$cfacts" '| `SWIFT_VERSION` | 6.0 for `[sdk=iphoneos*]` (1); 5.0 (1) |' "a quoted conditional setting in a project file"
+expect "$cfacts" '| `SWIFT_STRICT_CONCURRENCY` | complete for `[sdk=macosx*][arch=arm64]` (1) |' "a setting with two conditions"
+expect "$cfacts" '| `SWIFT_TREAT_WARNINGS_AS_ERRORS` | YES for `[config=Release]` (1) |' "a conditional xcconfig setting"
+expect "$cfacts" '| `SWIFT_DEFAULT_ACTOR_ISOLATION` | MainActor for `[sdk=iphoneos*][arch=*]` (1) |' "an xcconfig setting with two conditions"
+expect "$cfacts" '`SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY[sdk=iphoneos*] = YES` (1)' "a conditional upcoming feature flag"
+
 # An empty folder must not crash the script.
 mkdir -p "$TEST_ROOT/empty"
 empty="$(bash "$SCRIPTS/project-facts.sh" "$TEST_ROOT/empty")"
@@ -266,7 +286,7 @@ enum Keys {
     static let sessionKey = String(
         "SV44" // TODO
     )
-    static let label = "shown-after-chain" // TODO
+    static let label = "shown after chain" // TODO
     static var apiKey: String {
         "SV45-computed" // TODO
     }
@@ -274,7 +294,7 @@ enum Keys {
         return "SV46-closure" // TODO
     }()
     func refreshToken() {
-        let note = "shown-in-func" // TODO
+        let note = "shown in func" // TODO
     }
     static let password = switch mode {
     case .production: "SV47a-switch" // TODO rotate
@@ -284,7 +304,7 @@ enum Keys {
         SV48a """ // TODO
         print("SV48b") // TODO
         """#
-    static let label2 = "shown-after-raw" // TODO
+    static let label2 = "shown after raw" // TODO
     static let refreshToken2 = """
         SV49a \""" // TODO
         SV49b // TODO
@@ -295,7 +315,7 @@ enum Keys {
             """
         return s + "SV50b" // TODO
     }()
-    static let label3 = "shown-after-body" // TODO
+    static let label3 = "shown after body" // TODO
     // TODO: tidy the layout
 }
 EOF
@@ -321,18 +341,18 @@ expect "$saudit" '`App/Keys.swift:64` (line not shown, it may hold a secret)' "e
 expect "$saudit" '`App/Keys.swift:66` (line not shown, it may hold a secret)' "a fragment that starts with + is listed"
 expect "$saudit" '`App/Keys.swift:67` (line not shown, it may hold a secret)' "a fragment that starts with ?? is listed"
 expect "$saudit" '`App/Keys.swift:69` (line not shown, it may hold a secret)' "a secret inside an open call is listed"
-expect "$saudit" 'static let label = "shown-after-chain"' "a line after a finished secret expression is still shown"
+expect "$saudit" 'static let label = "shown after chain"' "a line after a finished secret expression is still shown"
 expect "$saudit" '`App/Keys.swift:73` (line not shown, it may hold a secret)' "a secret computed property body is listed"
 expect "$saudit" '`App/Keys.swift:76` (line not shown, it may hold a secret)' "a secret closure body is listed"
-expect "$saudit" 'let note = "shown-in-func"' "a function named after a secret still shows its body"
+expect "$saudit" 'let note = "shown in func"' "a function named after a secret still shows its body"
 expect "$saudit" '`App/Keys.swift:82` (line not shown, it may hold a secret)' "a secret switch expression body is listed"
 expect "$saudit" '`App/Keys.swift:86` (line not shown, it may hold a secret)' "a quote run inside a raw literal does not end it"
 expect "$saudit" '`App/Keys.swift:87` (line not shown, it may hold a secret)' "a raw literal stays hidden to its own delimiter"
-expect "$saudit" 'static let label2 = "shown-after-raw"' "a line after a raw literal is still shown"
+expect "$saudit" 'static let label2 = "shown after raw"' "a line after a raw literal is still shown"
 expect "$saudit" '`App/Keys.swift:92` (line not shown, it may hold a secret)' "an escaped quote run does not end a literal"
 expect "$saudit" '`App/Keys.swift:96` (line not shown, it may hold a secret)' "a literal inside a secret closure is hidden"
 expect "$saudit" '`App/Keys.swift:98` (line not shown, it may hold a secret)' "a secret closure stays hidden after a literal inside it"
-expect "$saudit" 'static let label3 = "shown-after-body"' "a line after a secret closure is still shown"
+expect "$saudit" 'static let label3 = "shown after body"' "a line after a secret closure is still shown"
 expect "$saudit" '`App/Keys.swift:56` static let note = "release notes" // TODO' "a plain string after the new forms is still shown"
 expect "$saudit" '### TODO, FIXME, HACK (66)' "every TODO line is still counted"
 expect "$saudit" '`App/Secrets.xcconfig`' "an xcconfig is listed by name only"
@@ -356,6 +376,69 @@ mv "$srepo/App/Gap.tmp" "$srepo/App/Gap.swift"
 gaudit="$(cd "$srepo" && bash "$SCRIPTS/diff-audit.sh")"
 expect "$gaudit" '`App/Gap.swift:4` (line not shown, it may hold a secret)' "a line added inside a secret literal is listed by file and line"
 refute "$gaudit" 'SV39' "a secret added past an unchanged line of its literal is never printed"
+
+# Secret forms the tracking used to miss: a value after a comment or on the
+# next line after "=", a function named after a secret that returns a value, and
+# closure bodies that open after "in", on their own line or after a call.
+mrepo="$TEST_ROOT/more-secrets"
+mkdir -p "$mrepo/App"
+git -C "$mrepo" init --quiet
+git -C "$mrepo" config user.email "test@example.com"
+git -C "$mrepo" config user.name "Test"
+git -C "$mrepo" config commit.gpgsign false
+printf 'import Foundation\n' > "$mrepo/App/More.swift"
+git -C "$mrepo" add -A
+git -C "$mrepo" commit --quiet -m "baseline"
+cat > "$mrepo/App/More.swift" <<'EOF'
+import Foundation
+
+enum More {
+    static let apiKey: String // set per build
+        = "SV51-eq-next-line" // TODO
+    static let token: String
+        // rotate monthly
+        = "SV52-eq-after-comment" // TODO
+    static let password = /* prod */
+        "SV53-after-block-comment" // TODO
+    static let secretKey =// no space
+        "SV54-no-space-comment" // TODO
+    static let clientSecret =
+        /* rotated
+           monthly */
+        "SV55-after-long-comment" // TODO
+    static func apiKey() -> String {
+        return "SV56-func-body" // TODO
+    }
+    static let accessToken: String = { () -> String in
+        return "SV57-closure-in" // TODO
+    }()
+    static var authToken: String
+    {
+        "SV58-brace-next-line" // TODO
+    }
+    static let sessionToken =
+        {
+            "SV59-closure-next-line" // TODO
+        }()
+    static let apiSecret = makeKey { seed in
+        "SV60-trailing-closure" + seed // TODO
+    }
+    static let label4 = "shown after closures" // TODO
+    static let headers = ["X-Custom": "SV61unknownkey"] // TODO
+    static func save() { print("Saved the draft") }
+}
+EOF
+maudit="$(cd "$mrepo" && bash "$SCRIPTS/diff-audit.sh")"
+for n in 51 52 53 54 55 56 57 58 59 60 61; do
+  refute "$maudit" "SV$n" "secret value SV$n is never printed"
+done
+for n in 5 8 10 12 16 18 21 25 29 32; do
+  expect "$maudit" "\`App/More.swift:$n\` (line not shown, it may hold a secret)" "line $n of a missed secret form is listed by file and line"
+done
+expect "$maudit" '### Possible secrets in source (10)' "every missed secret form is listed"
+expect "$maudit" 'static let label4 = "shown after closures"' "a line after the closures is still shown"
+expect "$maudit" '`App/More.swift:35` static let headers = ["***": "***"] // TODO' "a quoted value with no spaces is masked"
+expect "$maudit" 'print("Saved the draft")' "quoted text with spaces is shown"
 
 # Strict mode turns blockers into a failing exit code.
 if (cd "$repo" && PLAYBOOK_AUDIT_STRICT=1 bash "$SCRIPTS/diff-audit.sh" >/dev/null); then
