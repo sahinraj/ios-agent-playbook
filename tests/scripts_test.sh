@@ -1132,6 +1132,78 @@ audit_in "$erepo-staged"
 esec="$(section_of "$out" "$ENV_SEC")"
 [ "$esec" = "$untracked_sec" ] || pfail "a staged .env file gives the same secrets as an untracked one"
 
+# Odd file names. Each one is audited and printed escaped, C-style, so no
+# control character reaches the output: a backslash as \\, a backtick as \140,
+# a carriage return as \r and any other control character as \ooo. A name
+# that cannot be carried in a line is named as not audited, and the report
+# does not end with "No flags".
+CR="$(printf '\r')"
+ESC="$(printf '\033')"
+nrepo="$TEST_ROOT/odd-names"
+newrepo "$nrepo"
+printf 'import Foundation\n' > "$nrepo/App/Mod.Swift"
+git -C "$nrepo" add -A
+git -C "$nrepo" commit --quiet -m base
+printf 'let m = try! load()\n' >> "$nrepo/App/Mod.Swift"
+for n in 'Ba\nck' 'UP' "CR${CR}Name" "Esc${ESC}[31m" 'Back`tick'; do
+  printf 'let x = try! load()\n' > "$nrepo/App/$n.swift"
+done
+mv "$nrepo/App/UP.swift" "$nrepo/App/UP.SWIFT"
+printf 'API_KEY=ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n' > "$nrepo/.ENV"
+printf 'SECRET_TOKEN = ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345\n' > "$nrepo/App/Up.XCCONFIG"
+copy_repo "$nrepo" "$nrepo-staged"
+git -C "$nrepo-staged" add -A
+for d in "$nrepo" "$nrepo-staged"; do
+  audit_in "$d"
+  nforced="$(section_of "$out" "Forced try or cast")"
+  pexpect "$out" '- Files changed: 8 (6 Swift)' "every odd name is counted ($d)"
+  pexpect "$nforced" '- `App/Mod.Swift:2`' "a tracked .Swift file is audited ($d)"
+  pexpect "$nforced" '- `App/UP.SWIFT:1`' "an upper-case .SWIFT file is audited ($d)"
+  pexpect "$nforced" '- `App/Ba\\nck.swift:1`' "a name with a backslash is audited and escaped ($d)"
+  pexpect "$nforced" '- `App/CR\rName.swift:1`' "a carriage return in a name is escaped ($d)"
+  pexpect "$nforced" '- `App/Esc\033[31m.swift:1`' "an escape character in a name is escaped ($d)"
+  pexpect "$nforced" '- `App/Back\140tick.swift:1`' "a backtick in a name is escaped ($d)"
+  nconf="$(section_of "$out" "Possible secrets in .env and .xcconfig files")"
+  pexpect "$nconf" '- `.ENV:1`' "an upper-case .ENV file is read for secrets ($d)"
+  pexpect "$nconf" '- `App/Up.XCCONFIG:1`' "an upper-case .XCCONFIG file is read for secrets ($d)"
+  pexpect "$(section_of "$out" "Sensitive files changed")" '- `.ENV`' "an upper-case .ENV file is sensitive ($d)"
+  prefute "$out" "$CR" "no carriage return from a name reaches the output ($d)"
+  prefute "$out" "$ESC" "no escape character from a name reaches the output ($d)"
+  prefute "$out" 'ghp_' "no value is printed ($d)"
+done
+
+# A name with a tab or a newline cannot be carried, so it is named, escaped,
+# and a report with nothing else in it does not end with "No flags".
+srepo="$TEST_ROOT/skipped-names"
+newrepo "$srepo"
+git -C "$srepo" commit --quiet --allow-empty -m base
+printf 'let x = try! load()\n' > "$srepo/App/Tab$(printf '\t')Name.swift"
+printf 'let y = try! load()\n' > "$srepo/App/New
+Line.swift"
+audit_in "$srepo"
+pexpect "$out" '- Not audited: 2' "the summary counts files that were not audited"
+pexpect "$out" '- `App/Tab\tName.swift`' "a skipped name with a tab is listed, escaped"
+pexpect "$out" '- `App/New\nLine.swift`' "a skipped name with a newline is listed, escaped"
+prefute "$out" 'No flags.' "a report with skipped files does not say No flags"
+pexpect "$out" 'No flags in the files the audit could read' "the report says which files the clean result covers"
+
+# project-facts counts and lists upper-case .SWIFT files, prints names
+# escaped and says when a name could not be listed.
+frepo="$TEST_ROOT/facts-names"
+newrepo "$frepo"
+printf '@Model final class A {}\n' > "$frepo/App/UP.SWIFT"
+printf '@Model final class B {}\n' > "$frepo/App/Esc${ESC}[1m.swift"
+printf '@Model final class C {}\n' > "$frepo/App/Back\`tick.swift"
+printf '@Model final class D {}\n' > "$frepo/App/New
+Line.swift"
+facts_in "$frepo"
+pexpect "$out" '3 Swift files' "an upper-case .SWIFT file is counted"
+pexpect "$out" '- `App/UP.SWIFT:1`' "an upper-case .SWIFT file is read"
+pexpect "$out" '- `App/Esc\033[1m.swift:1`' "an escape character in a name is escaped"
+pexpect "$out" '- `App/Back\140tick.swift:1`' "a backtick in a name is escaped"
+prefute "$out" "$ESC" "no escape character from a name reaches the output"
+pexpect "$out" 'Note: 1 path(s) have a newline in the name' "a name that cannot be listed is counted"
+
 [ "$prog_failures" -eq 0 ] || fail "$prog_failures check(s) failed, listed above"
 
 printf 'script tests passed\n'
