@@ -22,6 +22,20 @@ refute() {  # refute <text> <fixed string> <what>
   if grep -qF -- "$2" <<<"$1"; then fail "$3: did not expect: $2"; fi
 }
 
+section_of() {  # section_of <text> <heading>: the items of one "### heading (n)" section
+  awk -v h="### $2 (" 'index($0, h) == 1 { on = 1; next } on && /^#/ { on = 0 } on && /^- / { print }' <<<"$1"
+}
+
+no_source() {  # no_source <text> <file> <what>: no line of the file (8+ characters, trimmed) is printed
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [ "${#line}" -ge 8 ] || continue
+    refute "$1" "$line" "$3"
+  done < "$2"
+}
+
 # ------------------------------------------------------------ project-facts.sh
 facts="$(bash "$SCRIPTS/project-facts.sh" "$FIXTURE")"
 
@@ -33,14 +47,20 @@ expect "$facts" '| `SWIFT_DEFAULT_ACTOR_ISOLATION` | MainActor (2) |' "default i
 expect "$facts" '| `SWIFT_STRICT_CONCURRENCY` | complete (1) |' "strict concurrency"
 expect "$facts" '| `SWIFT_TREAT_WARNINGS_AS_ERRORS` | YES (1) |' "xcconfig value with trailing comment"
 expect "$facts" '`SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES` (2)' "upcoming features"
-expect "$facts" 'swiftLanguageModes: [.v6]' "package language mode"
+expect "$facts" '- line 1: tools version 6.2' "package tools version"
+expect "$facts" '- line 6: platforms .iOS(.v18)' "package platforms"
+expect "$facts" '- line 11: default isolation MainActor.self; upcoming features ExistentialAny' "package settings"
+expect "$facts" '- line 14: language modes .v6' "package language mode"
 expect "$facts" '- FieldLog' "shared scheme"
 expect "$facts" '- FieldLog.xctestplan' "test plan"
 expect "$facts" 'SwiftData models (`@Model`): 2' "model count"
-expect "$facts" '`FieldLog/Persistence/InspectionStore.swift:4` @ModelActor' "model actor"
+expect "$facts" '- `FieldLog/Persistence/InspectionStore.swift:4`' "model actor"
 expect "$facts" 'no `VersionedSchema`' "unversioned schema note"
 expect "$facts" '| `@unchecked Sendable` | 1 | 1 |' "escape hatch count"
-expect "$facts" '`FieldLog/Sync/SyncEngine.swift:2` @preconcurrency import Combine' "escape hatch list"
+expect "$facts" '- `FieldLog/Sync/SyncEngine.swift:2` `@preconcurrency`' "escape hatch list"
+expect "$facts" '- `FieldLog/Sync/SyncEngine.swift:4` `@unchecked Sendable`' "escape hatch kind"
+refute "$facts" 'import Combine' "a source line is never printed"
+refute "$facts" 'final class' "a model declaration is never printed"
 expect "$facts" '| `Testing` | 1 |' "Swift Testing import"
 expect "$facts" '| `XCTest` | 1 |' "XCTest import"
 expect "$facts" '- FieldLogTests' "test folder"
@@ -67,6 +87,95 @@ expect "$cfacts" '| `SWIFT_STRICT_CONCURRENCY` | complete for `[sdk=macosx*][arc
 expect "$cfacts" '| `SWIFT_TREAT_WARNINGS_AS_ERRORS` | YES for `[config=Release]` (1) |' "a conditional xcconfig setting"
 expect "$cfacts" '| `SWIFT_DEFAULT_ACTOR_ISOLATION` | MainActor for `[sdk=iphoneos*][arch=*]` (1) |' "an xcconfig setting with two conditions"
 expect "$cfacts" '`SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY[sdk=iphoneos*] = YES` (1)' "a conditional upcoming feature flag"
+
+# No source text: every line below carries a NOSRC marker, and none may be printed.
+# Values are printed only in the shape their setting takes, so a URL, flags, a
+# spaced name or an odd condition shows as "not shown".
+pmark="$TEST_ROOT/facts-markers"
+mkdir -p "$pmark/App" "$pmark/Pkg"
+cat > "$pmark/Pkg/Package.swift" <<'EOF'
+// swift-tools-version: 6.0 NOSRCP01 token=abc
+let package = Package(name: "P", platforms: [.iOS(.v17), .macOS("14.0")], // NOSRCP02 https://user:NOSRCP03@example.com
+    swiftLanguageModes: [.v6], // NOSRCP04 password = "correct horse battery"
+    targets: [.target(name: "T", swiftSettings: [.unsafeFlags(["-DNOSRCP05"]), .enableUpcomingFeature("NOSRCP06 spaced")])]
+)
+EOF
+cat > "$pmark/App/Store.swift" <<'EOF'
+@preconcurrency import Foo // NOSRCP07 password = "open sesame now"
+nonisolated(unsafe) var key = "NOSRCP08 spaced secret value"
+final class Box: @unchecked Sendable {} // NOSRCP09
+@Model final class Thing { var apiKey = "NOSRCP10" }
+@ModelActor actor Worker {} // NOSRCP11
+let container = try ModelContainer(for: Thing.self) // NOSRCP12 token
+enum V1: VersionedSchema {} // NOSRCP13
+let ck = ModelConfiguration(cloudKitDatabase: .private("NOSRCP14 container"))
+EOF
+cat > "$pmark/App/Config.xcconfig" <<'EOF'
+SWIFT_VERSION = 6.0 // NOSRCP15
+SWIFT_STRICT_CONCURRENCY = https://NOSRCP16@example.com
+SWIFT_VERSION[sdk=NOSRC P17] = 5.0
+SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY[sdk=NOSRC P18] = YES
+EOF
+pfacts="$(bash "$SCRIPTS/project-facts.sh" "$pmark")"
+refute "$pfacts" 'NOSRC' "project facts print no source text"
+for f in Pkg/Package.swift App/Store.swift App/Config.xcconfig; do
+  no_source "$pfacts" "$pmark/$f" "no line of $f is printed"
+done
+expect "$pfacts" '- line 1: tools version 6.0' "a tools version with a comment after it"
+expect "$pfacts" '- line 2: platforms .iOS(.v17), .macOS("14.0")' "platforms on a line with a URL"
+expect "$pfacts" '- line 3: language modes .v6' "a language mode on a line with a comment"
+expect "$pfacts" '- line 4: upcoming features (value not shown); unsafe flags (value not shown)' "flags and a spaced feature name are not shown"
+expect "$pfacts" '| `SWIFT_STRICT_CONCURRENCY` | (value not shown) (1) |' "a value of an odd shape is not shown"
+expect "$pfacts" '5.0 for `[condition not shown]` (1)' "a condition of an odd shape is not shown"
+expect "$pfacts" '- `App/Store.swift:1` `@preconcurrency`' "an escape hatch is listed by kind"
+expect "$pfacts" '- `App/Store.swift:5`' "a model actor is listed by file and line"
+
+# Every listed setting shows only a value it takes. A plain word in any of
+# them, with or without a condition, shows as "not shown".
+smark="$TEST_ROOT/settings-markers"
+mkdir -p "$smark"
+skeys="IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET XROS_DEPLOYMENT_TARGET WATCHOS_DEPLOYMENT_TARGET TVOS_DEPLOYMENT_TARGET SWIFT_VERSION SWIFT_STRICT_CONCURRENCY SWIFT_DEFAULT_ACTOR_ISOLATION SWIFT_APPROACHABLE_CONCURRENCY SWIFT_TREAT_WARNINGS_AS_ERRORS TARGETED_DEVICE_FAMILY"
+n=0
+: > "$smark/Markers.xcconfig"
+for k in $skeys; do
+  n=$((n + 1))
+  printf '%s = NOSRCS%02da\n%s[sdk=iphoneos*] = NOSRCS%02db\n' "$k" "$n" "$k" "$n" >> "$smark/Markers.xcconfig"
+done
+printf 'SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = NOSRCSUa\nSWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY[config=Release] = NOSRCSUb\n' >> "$smark/Markers.xcconfig"
+sfacts="$(bash "$SCRIPTS/project-facts.sh" "$smark")"
+refute "$sfacts" 'NOSRCS' "no setting prints a plain word"
+for k in $skeys; do
+  expect "$sfacts" "| \`$k\` | " "$k is listed"
+  row="$(printf '%s\n' "$sfacts" | grep -F "| \`$k\` | ")"
+  expect "$row" '(value not shown) (1)' "$k hides a plain word"
+  expect "$row" '(value not shown) for `[sdk=iphoneos*]` (1)' "$k hides a plain word with a condition"
+done
+expect "$sfacts" '`SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = (value not shown)` (1)' "an upcoming flag hides a plain word"
+expect "$sfacts" '`SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY[config=Release] = (value not shown)` (1)' "an upcoming flag hides a plain word with a condition"
+
+# The values each setting takes are still shown.
+sgood="$TEST_ROOT/settings-good"
+mkdir -p "$sgood"
+cat > "$sgood/Good.xcconfig" <<'EOF'
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
+IPHONEOS_DEPLOYMENT_TARGET[sdk=iphoneos*] = 18.4
+SWIFT_VERSION = 6
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+SWIFT_APPROACHABLE_CONCURRENCY = YES
+SWIFT_TREAT_WARNINGS_AS_ERRORS[config=Release] = NO
+TARGETED_DEVICE_FAMILY = 1,2
+SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES
+EOF
+gfacts="$(bash "$SCRIPTS/project-facts.sh" "$sgood")"
+expect "$gfacts" '18.4 for `[sdk=iphoneos*]` (1)' "a version with a condition"
+expect "$gfacts" '| `SWIFT_VERSION` | 6 (1) |' "a one-number Swift version"
+expect "$gfacts" '| `SWIFT_STRICT_CONCURRENCY` | complete (1) |' "a strict concurrency level"
+expect "$gfacts" '| `SWIFT_DEFAULT_ACTOR_ISOLATION` | MainActor (1) |' "a default isolation"
+expect "$gfacts" '| `SWIFT_APPROACHABLE_CONCURRENCY` | YES (1) |' "a YES setting"
+expect "$gfacts" '| `SWIFT_TREAT_WARNINGS_AS_ERRORS` | NO for `[config=Release]` (1) |' "a NO setting with a condition"
+expect "$gfacts" '| `TARGETED_DEVICE_FAMILY` | 1,2 (1) |' "a device family list"
+expect "$gfacts" '`SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES` (1)' "an upcoming flag set to YES"
 
 # An empty folder must not crash the script.
 mkdir -p "$TEST_ROOT/empty"
@@ -176,15 +285,16 @@ audit="$(cd "$repo" && bash "$SCRIPTS/diff-audit.sh")"
 
 expect "$audit" '## Blockers' "blockers section"
 expect "$audit" '### Concurrency silencers (2)' "silencers"
-expect "$audit" '`App/Sync.swift:3` final class Sync: @unchecked Sendable {' "silencer line number"
+expect "$(section_of "$audit" "Concurrency silencers")" '- `App/Sync.swift:3`' "silencer line number"
 expect "$audit" '### Forced try or cast (1)' "forced try"
 expect "$audit" '### Forced try or cast in tests or previews (1)' "forced try in a test file is not a blocker"
 expect "$audit" '`AppTests/SyncTests.swift:5`' "forced try in a test file is listed"
 expect "$audit" '### Lint suppressions (1)' "lint suppression in a comment"
 expect "$audit" '### Tests disabled or skipped (1)' "disabled test"
 expect "$audit" '### Test functions removed (1)' "removed test"
-expect "$audit" '`AppTests/SyncTests.swift` func retriesAfterTimeout' "removed test name"
-refute "$audit" '`AppTests/SyncTests.swift` func runsOnce' "an edited test is not a removed test"
+expect "$audit" '- `AppTests/SyncTests.swift`, line 8 before this change' "removed test line"
+refute "$audit" 'retriesAfterTimeout' "a removed test name is never printed"
+refute "$audit" '`AppTests/SyncTests.swift`, line 4 before this change' "an edited test is not a removed test"
 expect "$audit" '### Possible force unwraps' "force unwraps"
 expect "$audit" '`App/New.swift:4`' "untracked file is audited"
 expect "$audit" '### Legacy concurrency (1)' "legacy concurrency"
@@ -194,7 +304,7 @@ expect "$audit" '### TODO, FIXME, HACK (2)' "todo"
 expect "$audit" '### fatalError and preconditionFailure (1)' "fatalError"
 expect "$audit" '### Sleeps (1)' "sleep"
 expect "$audit" '### Possible secrets in source (3)' "secret"
-expect "$audit" '`App/Sync.swift:18` (line not shown, it may hold a secret)' "a secret is listed by file and line"
+expect "$(section_of "$audit" "Possible secrets in source")" '- `App/Sync.swift:18`' "a secret is listed by file and line"
 refute "$audit" 'abc123' "a secret value is never printed"
 refute "$audit" 'hunter2-plaintext' "a secret in a TODO comment is never printed"
 refute "$audit" 'tok-in-unwrap-line' "a secret on a force unwrap line is never printed"
@@ -202,10 +312,14 @@ expect "$audit" '### Files with @Model types changed or removed (1)' "model file
 expect "$audit" '`App/Trip.swift`' "model file name"
 expect "$audit" '### Sensitive files changed (1)' "sensitive file"
 expect "$audit" '`App.xcodeproj/project.pbxproj`' "project file"
-refute "$audit" 'data.count != 0' "inequality is not a force unwrap"
+refute "$(section_of "$audit" "Possible force unwraps")" '`App/Sync.swift:19`' "inequality is not a force unwrap"
+for f in App/Sync.swift App/Trip.swift AppTests/SyncTests.swift App/New.swift; do
+  no_source "$audit" "$repo/$f" "no text from $f is printed"
+done
+refute "$audit" 'Optional(1)' "no text from an untracked file is printed"
 
-# Secrets: every common declaration form is hidden. Each line also carries TODO,
-# so the TODO rule would print it if redaction missed it. Values are SV01..SV50.
+# Secrets: every common declaration form is listed, by file and line only. Each line
+# also carries TODO, so every rule that matches it is checked too. Values are SV01..SV50.
 srepo="$TEST_ROOT/secrets"
 mkdir -p "$srepo/App"
 git -C "$srepo" init --quiet
@@ -321,39 +435,43 @@ enum Keys {
 EOF
 printf 'API_KEY = SV25-xcconfig\n' > "$srepo/App/Secrets.xcconfig"
 saudit="$(cd "$srepo" && PLAYBOOK_AUDIT_MAX=100 bash "$SCRIPTS/diff-audit.sh")"
+ssec="$(section_of "$saudit" "Possible secrets in source")"
+no_source "$saudit" "$srepo/App/Keys.swift" "no text from Keys.swift is printed"
 for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 25 26 27 28 29 30 31 32 33 34 35 36 37 40 41 42 43 44 45 46 47 48 49 50; do
   refute "$saudit" "SV$n" "secret value SV$n is never printed"
 done
 refute "$saudit" 'BEGIN PRIVATE KEY' "a PEM header is never printed"
-expect "$saudit" 'SV24-plain-text TODO' "a plain multi-line literal is still shown"
-expect "$saudit" '// TODO: tidy the layout' "a line with no secret is still shown"
-expect "$saudit" '### Possible secrets in source (45)' "every secret form is listed"
-expect "$saudit" '`App/Keys.swift:14` (line not shown, it may hold a secret)' "a value on the next line is listed"
-expect "$saudit" '`App/Keys.swift:15` (line not shown, it may hold a secret)' "a multi-line secret declaration is listed"
-expect "$saudit" '`App/Keys.swift:17` (line not shown, it may hold a secret)' "a multi-line literal body is hidden"
-expect "$saudit" '`App/Keys.swift:23` (line not shown, it may hold a secret)' "a plist value in a string is listed"
-expect "$saudit" '`App/Keys.swift:46` (line not shown, it may hold a secret)' "a value after a comment and a blank line is listed"
-expect "$saudit" '`App/Keys.swift:47` (line not shown, it may hold a secret)' "a URL with a user and password is listed"
-expect "$saudit" '`App/Keys.swift:52` (line not shown, it may hold a secret)' "a connection string key is listed"
-expect "$saudit" '`App/Keys.swift:58` (line not shown, it may hold a secret)' "a secret joined with + on the next line is listed"
-expect "$saudit" '`App/Keys.swift:60` (line not shown, it may hold a secret)' "a ?? fallback secret on the next line is listed"
-expect "$saudit" '`App/Keys.swift:64` (line not shown, it may hold a secret)' "every fragment of a continued secret is listed, past a comment"
-expect "$saudit" '`App/Keys.swift:66` (line not shown, it may hold a secret)' "a fragment that starts with + is listed"
-expect "$saudit" '`App/Keys.swift:67` (line not shown, it may hold a secret)' "a fragment that starts with ?? is listed"
-expect "$saudit" '`App/Keys.swift:69` (line not shown, it may hold a secret)' "a secret inside an open call is listed"
-expect "$saudit" 'static let label = "shown after chain"' "a line after a finished secret expression is still shown"
-expect "$saudit" '`App/Keys.swift:73` (line not shown, it may hold a secret)' "a secret computed property body is listed"
-expect "$saudit" '`App/Keys.swift:76` (line not shown, it may hold a secret)' "a secret closure body is listed"
-expect "$saudit" 'let note = "shown in func"' "a function named after a secret still shows its body"
-expect "$saudit" '`App/Keys.swift:82` (line not shown, it may hold a secret)' "a secret switch expression body is listed"
-expect "$saudit" '`App/Keys.swift:86` (line not shown, it may hold a secret)' "a quote run inside a raw literal does not end it"
-expect "$saudit" '`App/Keys.swift:87` (line not shown, it may hold a secret)' "a raw literal stays hidden to its own delimiter"
-expect "$saudit" 'static let label2 = "shown after raw"' "a line after a raw literal is still shown"
-expect "$saudit" '`App/Keys.swift:92` (line not shown, it may hold a secret)' "an escaped quote run does not end a literal"
-expect "$saudit" '`App/Keys.swift:96` (line not shown, it may hold a secret)' "a literal inside a secret closure is hidden"
-expect "$saudit" '`App/Keys.swift:98` (line not shown, it may hold a secret)' "a secret closure stays hidden after a literal inside it"
-expect "$saudit" 'static let label3 = "shown after body"' "a line after a secret closure is still shown"
-expect "$saudit" '`App/Keys.swift:56` static let note = "release notes" // TODO' "a plain string after the new forms is still shown"
+refute "$ssec" '`App/Keys.swift:35`' "a plain multi-line literal is not a secret"
+expect "$(section_of "$saudit" "TODO, FIXME, HACK")" '- `App/Keys.swift:101`' "a line with no secret is listed by its rule"
+refute "$ssec" '`App/Keys.swift:101`' "a line with no secret is not a secret"
+expect "$saudit" '### Possible secrets in source (61)' "every secret form is listed"
+expect "$ssec" '- `App/Keys.swift:14`' "a value on the next line is listed"
+expect "$ssec" '- `App/Keys.swift:15`' "a multi-line secret declaration is listed"
+expect "$ssec" '- `App/Keys.swift:17`' "a multi-line literal body is listed"
+expect "$ssec" '- `App/Keys.swift:23`' "a plist value in a string is listed"
+expect "$ssec" '- `App/Keys.swift:46`' "a value after a comment and a blank line is listed"
+expect "$ssec" '- `App/Keys.swift:47`' "a URL with a user and password is listed"
+expect "$ssec" '- `App/Keys.swift:52`' "a connection string key is listed"
+expect "$ssec" '- `App/Keys.swift:58`' "a secret joined with + on the next line is listed"
+expect "$ssec" '- `App/Keys.swift:60`' "a ?? fallback secret on the next line is listed"
+expect "$ssec" '- `App/Keys.swift:64`' "every fragment of a continued secret is listed, past a comment"
+expect "$ssec" '- `App/Keys.swift:66`' "a fragment that starts with + is listed"
+expect "$ssec" '- `App/Keys.swift:67`' "a fragment that starts with ?? is listed"
+expect "$ssec" '- `App/Keys.swift:69`' "a secret inside an open call is listed"
+refute "$ssec" '`App/Keys.swift:71`' "a line after a finished secret expression is not a secret"
+expect "$ssec" '- `App/Keys.swift:73`' "a secret computed property body is listed"
+expect "$ssec" '- `App/Keys.swift:76`' "a secret closure body is listed"
+refute "$ssec" '`App/Keys.swift:79`' "a function named after a secret body is not a secret"
+expect "$ssec" '- `App/Keys.swift:82`' "a secret switch expression body is listed"
+expect "$ssec" '- `App/Keys.swift:86`' "a quote run inside a raw literal does not end it"
+expect "$ssec" '- `App/Keys.swift:87`' "a raw literal is followed to its own delimiter"
+refute "$ssec" '`App/Keys.swift:89`' "a line after a raw literal is not a secret"
+expect "$ssec" '- `App/Keys.swift:92`' "an escaped quote run does not end a literal"
+expect "$ssec" '- `App/Keys.swift:96`' "a literal inside a secret closure is listed"
+expect "$ssec" '- `App/Keys.swift:98`' "a secret closure is followed past a literal inside it"
+refute "$ssec" '`App/Keys.swift:100`' "a line after a secret closure is not a secret"
+expect "$(section_of "$saudit" "TODO, FIXME, HACK")" '- `App/Keys.swift:56`' "a plain string after the new forms is listed by its rule"
+refute "$ssec" '`App/Keys.swift:56`' "a plain string after the new forms is not a secret"
 expect "$saudit" '### TODO, FIXME, HACK (66)' "every TODO line is still counted"
 expect "$saudit" '`App/Secrets.xcconfig`' "an xcconfig is listed by name only"
 # A line added inside a multi-line literal whose opening line did not change.
@@ -374,7 +492,7 @@ git -C "$srepo" commit --quiet -m "gap baseline"
 sed 's/^        old$/        SV39-gap TODO/' "$srepo/App/Gap.swift" > "$srepo/App/Gap.tmp"
 mv "$srepo/App/Gap.tmp" "$srepo/App/Gap.swift"
 gaudit="$(cd "$srepo" && bash "$SCRIPTS/diff-audit.sh")"
-expect "$gaudit" '`App/Gap.swift:4` (line not shown, it may hold a secret)' "a line added inside a secret literal is listed by file and line"
+expect "$(section_of "$gaudit" "Possible secrets in source")" '- `App/Gap.swift:4`' "a line added inside a secret literal is listed by file and line"
 refute "$gaudit" 'SV39' "a secret added past an unchanged line of its literal is never printed"
 
 # Secret forms the tracking used to miss: a value after a comment or on the
@@ -429,16 +547,113 @@ enum More {
 }
 EOF
 maudit="$(cd "$mrepo" && bash "$SCRIPTS/diff-audit.sh")"
+msec="$(section_of "$maudit" "Possible secrets in source")"
+no_source "$maudit" "$mrepo/App/More.swift" "no text from More.swift is printed"
 for n in 51 52 53 54 55 56 57 58 59 60 61; do
   refute "$maudit" "SV$n" "secret value SV$n is never printed"
 done
 for n in 5 8 10 12 16 18 21 25 29 32; do
-  expect "$maudit" "\`App/More.swift:$n\` (line not shown, it may hold a secret)" "line $n of a missed secret form is listed by file and line"
+  expect "$msec" "- \`App/More.swift:$n\`" "line $n of a missed secret form is listed by file and line"
 done
 expect "$maudit" '### Possible secrets in source (10)' "every missed secret form is listed"
-expect "$maudit" 'static let label4 = "shown after closures"' "a line after the closures is still shown"
-expect "$maudit" '`App/More.swift:35` static let headers = ["***": "***"] // TODO' "a quoted value with no spaces is masked"
-expect "$maudit" 'print("Saved the draft")' "quoted text with spaces is shown"
+refute "$msec" '`App/More.swift:34`' "a line after the closures is not a secret"
+expect "$(section_of "$maudit" "TODO, FIXME, HACK")" '- `App/More.swift:35`' "an unknown key is listed by its rule"
+expect "$(section_of "$maudit" "Debug output")" '- `App/More.swift:36`' "debug output is listed by file and line"
+
+# No source text: every rule is hit by a line that carries a NOSRC marker, with
+# passphrases that have spaces, multi-line and raw strings, interpolation,
+# comments and concatenation. No marker, and no line, may be printed.
+nrepo="$TEST_ROOT/no-source"
+mkdir -p "$nrepo/App" "$nrepo/AppTests"
+git -C "$nrepo" init --quiet
+git -C "$nrepo" config user.email "test@example.com"
+git -C "$nrepo" config user.name "Test"
+git -C "$nrepo" config commit.gpgsign false
+cat > "$nrepo/App/Leak.swift" <<'EOF'
+import Foundation // NOSRC00
+enum Leak { // NOSRC01
+    static let kept = """ // NOSRC02 password
+        unchanged NOSRC03
+        old NOSRC04
+        """ // NOSRC05
+}
+EOF
+cat > "$nrepo/AppTests/LeakTests.swift" <<'EOF'
+import Testing // NOSRC10
+@Suite struct LeakTests { // NOSRC11
+    @Test func removedNOSRC12() async { // NOSRC13
+        #expect(true) // NOSRC14
+    }
+}
+EOF
+printf '// tools NOSRC90\n' > "$nrepo/Package.swift"
+git -C "$nrepo" add -A
+git -C "$nrepo" commit --quiet -m "baseline"
+cat > "$nrepo/App/Leak.swift" <<'EOF'
+import Foundation // NOSRC00
+enum Leak { // NOSRC01
+    static let kept = """ // NOSRC02 password
+        unchanged NOSRC03
+        correct horse battery NOSRC04 staple
+        """ // NOSRC05
+}
+final class Box: @unchecked Sendable { // NOSRC20
+    nonisolated(unsafe) static var shared = Box() // NOSRC21
+    let passphrase = "correct horse NOSRC22 battery staple"
+    let phrase = "open sesame NOSRC23 " + // TODO NOSRC24
+        "and more words NOSRC25"
+    let interp = "user \(name) NOSRC26 pass word"; let u = name! // NOSRC27
+    let raw = #"raw "quoted" NOSRC28 words"#; let d = try! Data(raw.utf8)
+    let multi = """ // NOSRC44
+        multi line NOSRC29 secret words FIXME
+        """ // NOSRC30
+    // swiftlint:disable:next force_cast NOSRC31
+    let v = x as! String // NOSRC32
+    let q = DispatchQueue(label: "NOSRC33 queue")
+    func go() { Task { print("NOSRC34 in task") } }
+    func dbg() { debugPrint("NOSRC35 debug"); fatalError("NOSRC36 unreachable") }
+    func nap() async throws { try await Task.sleep(for: .seconds(1)) } // NOSRC37
+    /* password = "NOSRC38 block comment" */
+    let apiKey = "sk-NOSRC39abcdefghijklmnop" // HACK
+    let token: String = { () -> String in // NOSRC40
+        return "NOSRC41 spaced token value" // NOSRC42
+    }()
+}
+@Model final class Thing { var n = 0 } // NOSRC43
+EOF
+cat > "$nrepo/AppTests/LeakTests.swift" <<'EOF'
+import Testing // NOSRC10
+@Suite struct LeakTests { // NOSRC11
+    @Test(.disabled("NOSRC15 flaky")) func kept() { let x = try! JSON("NOSRC16") }
+    func skip() throws { throw XCTSkip("NOSRC17 skipped") }
+}
+EOF
+printf '// tools NOSRC91\n' > "$nrepo/Package.swift"
+naudit="$(cd "$nrepo" && PLAYBOOK_AUDIT_MAX=100 bash "$SCRIPTS/diff-audit.sh")"
+for heading in "Concurrency silencers" "Forced try or cast" "Lint suppressions" "Tests disabled or skipped" \
+               "Test functions removed" "Forced try or cast in tests or previews" "Possible force unwraps" \
+               "Legacy concurrency" "Unstructured tasks" "Debug output" "TODO, FIXME, HACK" \
+               "fatalError and preconditionFailure" "Sleeps" "Possible secrets in source" \
+               "Files with @Model types changed or removed" "Sensitive files changed"; do
+  expect "$naudit" "### $heading (" "the no-source fixture hits $heading"
+done
+refute "$naudit" 'NOSRC' "the audit prints no source text"
+for f in App/Leak.swift AppTests/LeakTests.swift Package.swift; do
+  no_source "$naudit" "$nrepo/$f" "no line of $f is printed"
+done
+expect "$naudit" '- `AppTests/LeakTests.swift`, line 3 before this change' "a removed test is listed by its old line"
+nsec="$(section_of "$naudit" "Possible secrets in source")"
+for n in 5 10 24 25 27; do
+  expect "$nsec" "- \`App/Leak.swift:$n\`" "line $n of a spaced, commented, closure or multi-line secret is listed"
+done
+# Committed and compared with a base branch, the output is the same.
+nbase="$(git -C "$nrepo" branch --show-current)"
+git -C "$nrepo" checkout --quiet -b feature
+git -C "$nrepo" add -A
+git -C "$nrepo" commit --quiet -m "changes"
+nbased="$(cd "$nrepo" && PLAYBOOK_AUDIT_MAX=100 bash "$SCRIPTS/diff-audit.sh" "$nbase")"
+refute "$nbased" 'NOSRC' "the audit against a base branch prints no source text"
+[ "$(sed 1,3d <<<"$nbased")" = "$(sed 1,3d <<<"$naudit")" ] || fail "the audit against a base branch should list the same hits"
 
 # Strict mode turns blockers into a failing exit code.
 if (cd "$repo" && PLAYBOOK_AUDIT_STRICT=1 bash "$SCRIPTS/diff-audit.sh" >/dev/null); then
