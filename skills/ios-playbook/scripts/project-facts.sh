@@ -14,6 +14,9 @@
 # PLAYBOOK_FACTS_MAX   lines shown per list (default 12)
 
 set -u
+# Byte-wise text handling, so a file name or line that is not valid UTF-8
+# is read like any other instead of being taken for binary and skipped.
+export LC_ALL=C
 
 ROOT="${1:-.}"
 if [ ! -d "$ROOT" ]; then

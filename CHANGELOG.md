@@ -21,6 +21,7 @@ This comes from GitHub Copilot's reviews of the awesome-copilot submission.
 - **File names with quotes, newlines or tabs.** The audit read git's quoted file names as they were printed, so a name with a quote or a non-ASCII letter was listed wrongly or missed. Names are now read with NUL separators and unquoted. A changed file with a newline or a tab in its name is counted and named as not audited, instead of breaking the lists.
 - **`try` and `as` as whole words.** `retry!` or `alias!` was listed as a forced try or cast. Both scripts now match `try!` and `as!` only as keywords, so these are listed as force unwraps.
 - **Project facts and unusual paths.** `project-facts.sh` misread a match in a file whose path holds a `:`, and skipped folders it could not read without saying so. It now keeps the file and line apart with a separator that cannot be in a path, and notes how many paths it could not read.
+- **File names that are not valid UTF-8.** Under a UTF-8 locale, `grep` took the list holding such a name for binary, so both scripts dropped that file without a note. Both now read text byte by byte, and the log commands in the verification gates use `grep -a` for the same reason.
 
 ## 1.1.7 (December 2026)
 

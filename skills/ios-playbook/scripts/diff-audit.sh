@@ -14,6 +14,9 @@
 # PLAYBOOK_AUDIT_STRICT   set to 1 to exit 1 when a blocker is found
 
 set -u
+# Byte-wise text handling, so a file name or line that is not valid UTF-8
+# is read like any other instead of being taken for binary and skipped.
+export LC_ALL=C
 
 MAX="${PLAYBOOK_AUDIT_MAX:-15}"
 STRICT="${PLAYBOOK_AUDIT_STRICT:-0}"

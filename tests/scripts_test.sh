@@ -812,4 +812,21 @@ set -e
 [ "$mcode_audit" -eq 2 ] || fail "diff-audit should stop with exit 2 without a temporary folder, got $mcode_audit"
 [ "$mcode_facts" -eq 2 ] || fail "project-facts should stop with exit 2 without a temporary folder, got $mcode_facts"
 
+# A file name that is not valid UTF-8 is audited and listed under a UTF-8
+# locale. Some file systems (APFS) refuse such names, so this is skipped there.
+utf8_locale="$(locale -a 2>/dev/null | grep -iE '^(C|en_US)\.utf-?8$' | head -n 1 || true)"
+brepo="$TEST_ROOT/bytes"
+newrepo "$brepo"
+git -C "$brepo" commit --quiet --allow-empty -m base
+bname="$(printf 'App/lat\351.swift')"
+if [ -n "$utf8_locale" ] && printf 'let w = try! load()\n' > "$brepo/$bname" 2>/dev/null && [ -f "$brepo/$bname" ]; then
+  baudit="$(cd "$brepo" && LC_ALL="$utf8_locale" bash "$SCRIPTS/diff-audit.sh" 2>&1)"
+  expect "$baudit" '- Files changed: 1 (1 Swift)' "a name that is not UTF-8 is counted"
+  refute "$baudit" 'binary file' "a name that is not UTF-8 is not taken for binary"
+  expect "$(section_of "$baudit" "Forced try or cast")" '.swift:1`' "a name that is not UTF-8 is audited"
+  printf '@Model final class W {}\n' >> "$brepo/$bname"
+  bfacts="$(LC_ALL="$utf8_locale" bash "$SCRIPTS/project-facts.sh" "$brepo" 2>&1)"
+  expect "$bfacts" 'SwiftData models (`@Model`): 1' "project facts read a file whose name is not UTF-8"
+fi
+
 printf 'script tests passed\n'

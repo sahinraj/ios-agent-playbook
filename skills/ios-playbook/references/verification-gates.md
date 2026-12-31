@@ -43,7 +43,7 @@ DEST="platform=iOS Simulator,name=iPad Pro 13-inch (M4)"
 LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ios-playbook.XXXXXX")"   # private to this session
 ```
 
-Every command writes its log to a file and prints only the exit code and the lines that matter. Raw `xcodebuild` output is thousands of lines, and pasting it into the conversation pushes the plan out of your context.
+Every command writes its log to a file and prints only the exit code and the lines that matter. The `-a` on each `grep` reads a log as text even when it holds bytes that are not valid UTF-8, which would otherwise make `grep` print only "binary file matches". Raw `xcodebuild` output is thousands of lines, and pasting it into the conversation pushes the plan out of your context.
 
 ## Find the scheme and destination
 
@@ -60,14 +60,14 @@ Pick the destination the app actually ships on. An iPad app built only for an iP
 ```bash
 xcodebuild build -scheme "$SCHEME" -destination "$DEST" -quiet \
   > "$LOG_DIR/build.log" 2>&1; echo "build exit=$?"
-grep -E "(error|warning):" "$LOG_DIR/build.log" | sort -u | head -n 40
+grep -aE "(error|warning):" "$LOG_DIR/build.log" | sort -u | head -n 40
 ```
 
 Pass means exit 0 and no new warnings in files you touched:
 
 ```bash
 { git -c core.quotePath=false diff --name-only HEAD; git -c core.quotePath=false ls-files -o --exclude-standard; } | sed 's|.*/||' | sort -u > "$LOG_DIR/touched.txt"
-grep "warning:" "$LOG_DIR/build.log" | grep -F -f "$LOG_DIR/touched.txt" | sort -u
+grep -a "warning:" "$LOG_DIR/build.log" | grep -aF -f "$LOG_DIR/touched.txt" | sort -u
 ```
 
 Compare that output with the baseline. A warning that was already there is not yours, but note it. A new one is a failure, concurrency warnings most of all, because many of them become errors in Swift 6 language mode.
@@ -89,7 +89,7 @@ xcrun xcresulttool get test-results summary --path "$RESULT" | head -n 40
 
 - `-only-testing:` takes `Target`, `Target/Suite` or `Target/Suite/test`. Swift Testing functions are addressed with their parentheses, for example `AppTests/SyncEngineTests/skipsDeletedRows()`.
 - A filter that matches nothing runs zero tests and still exits 0. Always read the executed count. Zero is a failure of gate 2.
-- The summary subcommand needs a recent Xcode. If it is not recognized, run `xcrun xcresulttool help get`, or fall back to `grep -E "error:|failed|Executed [0-9]+ tests|Test run with" "$LOG_DIR/test.log" | tail -n 40` without `-quiet`.
+- The summary subcommand needs a recent Xcode. If it is not recognized, run `xcrun xcresulttool help get`, or fall back to `grep -aE "error:|failed|Executed [0-9]+ tests|Test run with" "$LOG_DIR/test.log" | tail -n 40` without `-quiet`.
 - Use a fresh result bundle path for each run. `xcodebuild` refuses to overwrite an existing one.
 
 The whole unit test plan, once before the report (gate 9):
@@ -134,7 +134,7 @@ xcodebuild test -scheme "$SCHEME" -destination "$DEST" \
   -only-testing:"AppTests/SyncEngineTests" -enableThreadSanitizer YES \
   -resultBundlePath "$LOG_DIR/tsan-$(date +%s).xcresult" -quiet \
   > "$LOG_DIR/tsan.log" 2>&1; echo "tsan exit=$?"
-grep -n "ThreadSanitizer" "$LOG_DIR/tsan.log" | head -n 20
+grep -an "ThreadSanitizer" "$LOG_DIR/tsan.log" | head -n 20
 ```
 
 4. Run the app flows that receive callbacks from system frameworks (delegates, notifications, Combine sinks). Isolation assertions in Swift 6 mode trap at run time only, so a test suite that never drives those callbacks proves nothing about them.
