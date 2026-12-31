@@ -58,7 +58,7 @@ The cheaper model sizes it, shows the plan, and runs the loop. Most standard tas
 
 ## The advisor in Claude Code
 
-Claude Code can attach a stronger model as an advisor. The working model decides when to consult it. The playbook tells it to do so at exactly three points, and never on trivial or standard tasks:
+Claude Code can attach a stronger model as an advisor. The working model decides when to consult it. The playbook tells it to do so at exactly three points. The first and last are for high-risk tasks only, and the second applies at every level:
 
 1. after writing a high-risk plan, before the first edit
 2. when the same failure has survived two different fix attempts
@@ -88,7 +88,7 @@ So:
 
 - **One task per session, then clear it.** This is the biggest saver, because consult cost follows session length.
 - **Keep logs out of the conversation.** The playbook already sends build and test output to files and reads only the errors.
-- **Let the playbook gate the consults.** Three points, high-risk tasks only.
+- **Let the playbook gate the consults.** Three points: two on high-risk tasks only, and one when stuck at any level.
 - **Set a monthly limit** on usage credits in your account settings, and watch `/usage`.
 - **Do not leave the top-tier model selected** after accepting the billing prompt, and check any scripts that run the CLI non-interactively.
 - **Switch models instead** for a task that is hard on every turn. Many consults cost more than doing that one task on the strong model.

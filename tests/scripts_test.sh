@@ -1064,6 +1064,74 @@ set -e
 no_mark "$mark" "project-facts must not download missing objects with an older git"
 pexpect "$out" '- Uncommitted changes: unknown' "project facts do not run git status in a partial clone with an older git"
 
-[ "$prog_failures" -eq 0 ] || fail "$prog_failures check(s) on programs named in git config failed"
+
+# Possible secrets in .env and .xcconfig files: a secret-named key with a real
+# value, or a value shaped like a credential, is listed by file and line. Empty
+# values, placeholders, $(VAR) and ${VAR} references and templates such as
+# .env.example are not. A file git ignores is not read. Every value is an ENV
+# marker, and none may be printed.
+ENV_SEC="Possible secrets in .env and .xcconfig files"
+erepo="$TEST_ROOT/dotenv"
+newrepo "$erepo"
+printf 'import Foundation\n' > "$erepo/App/A.swift"
+printf 'PRODUCT_NAME = App\n' > "$erepo/App/Secrets.xcconfig"
+git -C "$erepo" add -A
+git -C "$erepo" commit --quiet -m "baseline"
+cat > "$erepo/.env" <<'EOF'
+# API_KEY=ENV01-old-commented
+API_KEY=ENV02-plain
+export STRIPE_SECRET="ENV03-quoted"
+DB_PASSWORD = 'ENV04-single'
+EMPTY_TOKEN=
+REF_TOKEN=${OTHER_TOKEN}
+REF2_TOKEN=$OTHER_TOKEN
+PH_API_KEY=<your-api-key>
+PH2_SECRET=changeme
+AUTH_TOKEN_URL=https://auth.example.com/ENV10-url
+APP_NAME=ENV11-not-a-secret
+AWS_ID=AKIAENV12ABCDEFGHIJ
+SESSION_KEY=ENV13-inline # note
+TOKEN_ENABLED=true
+EOF
+printf 'CLIENT_SECRET=ENV21-local\nPUBLIC_FLAG=1\n' > "$erepo/.env.local"
+git -C "$erepo" add .env.local
+printf 'API_KEY=ENV31-template\nOPENAI_KEY=sk-xxxxxxxxxxxxxxxx\nGH_TOKEN=ghp_ENV33abcdefgh\n' > "$erepo/.env.example"
+cat > "$erepo/App/Secrets.xcconfig" <<'EOF'
+PRODUCT_NAME = App
+API_KEY = ENV42-xcconfig
+API_KEY[config=Debug] = ENV43-debug
+SIGNING_KEY = $(SIGNING_KEY_FROM_CI)
+// SERVICE_TOKEN = ENV45-commented
+#include "Other.xcconfig"
+BASE_URL = https:/$()/api.example.com/ENV47
+SERVICE_TOKEN = ENV48-tail // comment
+EOF
+printf '.env.private\n' > "$erepo/.gitignore"
+printf 'API_KEY=ENV51-ignored\n' > "$erepo/.env.private"
+copy_repo "$erepo" "$erepo-staged"
+git -C "$erepo-staged" add .env
+audit_in "$erepo"
+esec="$(section_of "$out" "$ENV_SEC")"
+pexpect "$out" "### $ENV_SEC (12)" "secrets in .env and .xcconfig files are listed"
+for hit in .env:1 .env:2 .env:3 .env:4 .env:12 .env:13 .env.local:1 .env.example:3 App/Secrets.xcconfig:2 App/Secrets.xcconfig:3 App/Secrets.xcconfig:5 App/Secrets.xcconfig:8; do
+  pexpect "$esec" "- \`$hit\`" "a secret at $hit is listed"
+done
+for hit in .env:5 .env:6 .env:7 .env:8 .env:9 .env:10 .env:11 .env:14 .env.local:2 .env.example:1 .env.example:2 App/Secrets.xcconfig:4 App/Secrets.xcconfig:6 App/Secrets.xcconfig:7; do
+  prefute "$esec" "\`$hit\`" "no secret at $hit"
+done
+prefute "$out" '.env.private' "a file git ignores is not read"
+prefute "$out" 'ENV' "no value from a .env or .xcconfig file is printed"
+prefute "$out" 'AKIA' "a credential-shaped value is never printed"
+prefute "$out" 'ghp_' "a credential-shaped value in a template is never printed"
+sens="$(section_of "$out" "Sensitive files changed")"
+pexpect "$sens" '- `.env`' "a changed .env file is named as sensitive"
+pexpect "$sens" '- `.env.local`' "a new .env.local file is named as sensitive"
+prefute "$sens" '`.env.example`' "a .env template is not named as sensitive"
+untracked_sec="$esec"
+audit_in "$erepo-staged"
+esec="$(section_of "$out" "$ENV_SEC")"
+[ "$esec" = "$untracked_sec" ] || pfail "a staged .env file gives the same secrets as an untracked one"
+
+[ "$prog_failures" -eq 0 ] || fail "$prog_failures check(s) failed, listed above"
 
 printf 'script tests passed\n'
