@@ -674,4 +674,159 @@ if (cd "$outside" && GIT_CEILING_DIRECTORIES="$TEST_ROOT" bash "$SCRIPTS/diff-au
   fail "outside a git repository should be an error"
 fi
 
+# ------------------------------------------------- audit inputs and git config
+newrepo() {  # newrepo <dir>: an empty repo with a test identity
+  mkdir -p "$1/App"
+  git -C "$1" init --quiet
+  git -C "$1" config user.email "test@example.com"
+  git -C "$1" config user.name "Test"
+  git -C "$1" config commit.gpgsign false
+}
+
+# A textconv filter from config is not run, and does not change what is audited.
+trepo="$TEST_ROOT/textconv"
+newrepo "$trepo"
+printf 'import Foundation\n' > "$trepo/App/A.swift"
+printf '*.swift diff=hide\n' > "$trepo/.gitattributes"
+git -C "$trepo" add -A
+git -C "$trepo" commit --quiet -m base
+cat > "$TEST_ROOT/textconv.sh" <<EOF
+touch "$TEST_ROOT/textconv-ran"
+echo 'let safe = 1'
+EOF
+git -C "$trepo" config diff.hide.textconv "sh $TEST_ROOT/textconv.sh"
+printf 'let v = try! load()\n' >> "$trepo/App/A.swift"
+taudit="$(cd "$trepo" && bash "$SCRIPTS/diff-audit.sh")"
+expect "$(section_of "$taudit" "Forced try or cast")" '- `App/A.swift:2`' "a textconv filter does not hide a change"
+[ ! -e "$TEST_ROOT/textconv-ran" ] || fail "the audit must not run a textconv filter from config"
+
+# Settings that change a diff's paths and line numbers are fixed by the audit.
+crepo="$TEST_ROOT/diff-config"
+newrepo "$crepo"
+printf 'let n%d = %d\n' 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 > "$crepo/App/C.swift"
+printf 'let apiKey = """\n\nold\n"""\n' > "$crepo/App/K.swift"
+git -C "$crepo" add -A
+git -C "$crepo" commit --quiet -m base
+git -C "$crepo" config diff.mnemonicPrefix true
+git -C "$crepo" config diff.interHunkContext 10
+git -C "$crepo" config diff.suppressBlankEmpty true
+sed -i.bak -e 's/^let n2 = 2$/let n2 = try! two()/' -e 's/^let n6 = 6$/let n6 = try! six()/' "$crepo/App/C.swift"
+sed -i.bak 's/^old$/rotated value here/' "$crepo/App/K.swift"
+rm -f "$crepo/App/"*.bak
+caudit2="$(cd "$crepo" && bash "$SCRIPTS/diff-audit.sh")"
+cforced="$(section_of "$caudit2" "Forced try or cast")"
+expect "$cforced" '- `App/C.swift:2`' "a mnemonic prefix does not change the path"
+expect "$cforced" '- `App/C.swift:6`' "context between hunks does not shift line numbers"
+refute "$caudit2" 'w/App' "a mnemonic prefix is not part of the path"
+expect "$(section_of "$caudit2" "Possible secrets in source")" '- `App/K.swift:3`' "a blank context line does not break a multi-line secret"
+
+# Names that git quotes, and names that cannot be carried in a line.
+qrepo="$TEST_ROOT/quoted"
+newrepo "$qrepo"
+printf 'import Foundation\n' > "$qrepo/App/Say \"hi\".swift"
+git -C "$qrepo" add -A
+git -C "$qrepo" commit --quiet -m base
+printf 'let v = try! load()\n' >> "$qrepo/App/Say \"hi\".swift"
+printf 'let w = try! load()\n' > "$qrepo/App/New \"one\".swift"
+printf 'let x = try! load()\n' > "$qrepo/App/Tab$(printf '\t')Name.swift"
+qaudit="$(cd "$qrepo" && bash "$SCRIPTS/diff-audit.sh")"
+qforced="$(section_of "$qaudit" "Forced try or cast")"
+expect "$qforced" '- `App/Say "hi".swift:2`' "a tracked file with a quote in its name"
+expect "$qforced" '- `App/New "one".swift:1`' "an untracked file with a quote in its name"
+expect "$qaudit" 'Not audited: 1 changed file(s) have a newline or a tab in the name' "a name with a tab is named as skipped"
+expect "$qaudit" '- Files changed: 3 (2 Swift)' "a skipped file still counts as changed"
+
+# try and as are keywords: a name that ends in them is a force unwrap.
+krepo="$TEST_ROOT/keywords"
+newrepo "$krepo"
+git -C "$krepo" commit --quiet --allow-empty -m base
+cat > "$krepo/App/U.swift" <<'EOF'
+let a = retry!
+let b = alias!
+let c = try! load()
+let d = x as! Int
+EOF
+kaudit="$(cd "$krepo" && bash "$SCRIPTS/diff-audit.sh")"
+kforced="$(section_of "$kaudit" "Forced try or cast")"
+kunwrap="$(section_of "$kaudit" "Possible force unwraps")"
+expect "$kforced" '- `App/U.swift:3`' "try! is a forced try"
+expect "$kforced" '- `App/U.swift:4`' "as! is a forced cast"
+refute "$kforced" '- `App/U.swift:1`' "retry! is not a forced try"
+refute "$kforced" '- `App/U.swift:2`' "alias! is not a forced cast"
+expect "$kunwrap" '- `App/U.swift:1`' "retry! is a force unwrap"
+expect "$kunwrap" '- `App/U.swift:2`' "alias! is a force unwrap"
+refute "$kunwrap" '- `App/U.swift:3`' "try! is not listed as a force unwrap"
+
+# A git command that fails stops the audit instead of printing a clean result.
+fakebin="$TEST_ROOT/fake-git"
+mkdir -p "$fakebin"
+realgit="$(command -v git)"
+cat > "$fakebin/git" <<EOF
+#!/bin/sh
+for a in "\$@"; do
+  if [ "\$a" = "\$FAIL_GIT" ]; then echo "fatal: simulated failure" >&2; exit 128; fi
+done
+exec "$realgit" "\$@"
+EOF
+chmod +x "$fakebin/git"
+for sub in diff ls-files; do
+  set +e
+  ferr="$(cd "$krepo" && FAIL_GIT="$sub" PATH="$fakebin:$PATH" bash "$SCRIPTS/diff-audit.sh" 2>&1 >/dev/null)"
+  fcode=$?
+  set -e
+  [ "$fcode" -eq 2 ] || fail "a failing git $sub should stop the audit with exit 2, got $fcode"
+  expect "$ferr" "could not read the changes ('git $sub' failed)" "a failing git $sub is reported"
+done
+
+# A base that looks like an option is refused, even one that git merge-base accepts.
+if (cd "$krepo" && bash "$SCRIPTS/diff-audit.sh" --independent >/dev/null 2>&1); then
+  fail "a base that starts with - should be refused"
+fi
+
+# project-facts.sh: a path with ":" keeps its line number, keywords have
+# boundaries, and an unreadable folder is reported.
+frepo="$TEST_ROOT/facts-inputs"
+mkdir -p "$frepo/App" "$frepo/Locked"
+printf '@Model final class X {}\nlet a = retry!\nlet c = try! load()\n' > "$frepo/App/a:b.swift"
+printf 'let z = 1\n' > "$frepo/Locked/Z.swift"
+chmod 000 "$frepo/Locked"
+ffacts="$(bash "$SCRIPTS/project-facts.sh" "$frepo")"
+chmod 755 "$frepo/Locked"
+expect "$ffacts" '- `App/a:b.swift:1`' "a path with a colon keeps its line number"
+expect "$ffacts" '| `try!` and `as!` | 1 | 1 |' "retry! is not counted as try!"
+if [ "$(id -u)" -ne 0 ]; then
+  expect "$ffacts" 'path(s) under the root could not be read' "an unreadable folder is reported"
+fi
+
+# A temporary folder that cannot be made stops both scripts.
+fakemk="$TEST_ROOT/fake-mktemp"
+mkdir -p "$fakemk"
+printf '#!/bin/sh\necho "%s/no-such-folder"\n' "$TEST_ROOT" > "$fakemk/mktemp"
+chmod +x "$fakemk/mktemp"
+set +e
+(cd "$krepo" && PATH="$fakemk:$PATH" bash "$SCRIPTS/diff-audit.sh" >/dev/null 2>&1)
+mcode_audit=$?
+PATH="$fakemk:$PATH" bash "$SCRIPTS/project-facts.sh" "$FIXTURE" >/dev/null 2>&1
+mcode_facts=$?
+set -e
+[ "$mcode_audit" -eq 2 ] || fail "diff-audit should stop with exit 2 without a temporary folder, got $mcode_audit"
+[ "$mcode_facts" -eq 2 ] || fail "project-facts should stop with exit 2 without a temporary folder, got $mcode_facts"
+
+# A file name that is not valid UTF-8 is audited and listed under a UTF-8
+# locale. Some file systems (APFS) refuse such names, so this is skipped there.
+utf8_locale="$(locale -a 2>/dev/null | grep -iE '^(C|en_US)\.utf-?8$' | head -n 1 || true)"
+brepo="$TEST_ROOT/bytes"
+newrepo "$brepo"
+git -C "$brepo" commit --quiet --allow-empty -m base
+bname="$(printf 'App/lat\351.swift')"
+if [ -n "$utf8_locale" ] && printf 'let w = try! load()\n' > "$brepo/$bname" 2>/dev/null && [ -f "$brepo/$bname" ]; then
+  baudit="$(cd "$brepo" && LC_ALL="$utf8_locale" bash "$SCRIPTS/diff-audit.sh" 2>&1)"
+  expect "$baudit" '- Files changed: 1 (1 Swift)' "a name that is not UTF-8 is counted"
+  refute "$baudit" 'binary file' "a name that is not UTF-8 is not taken for binary"
+  expect "$(section_of "$baudit" "Forced try or cast")" '.swift:1`' "a name that is not UTF-8 is audited"
+  printf '@Model final class W {}\n' >> "$brepo/$bname"
+  bfacts="$(LC_ALL="$utf8_locale" bash "$SCRIPTS/project-facts.sh" "$brepo" 2>&1)"
+  expect "$bfacts" 'SwiftData models (`@Model`): 1' "project facts read a file whose name is not UTF-8"
+fi
+
 printf 'script tests passed\n'
