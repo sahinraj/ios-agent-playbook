@@ -4,10 +4,14 @@ Each release is published from this file. The section under a version heading be
 
 ## Unreleased
 
-This comes from GitHub Copilot's review of the awesome-copilot submission.
+This comes from GitHub Copilot's reviews of the awesome-copilot submission.
+
+### Changed
+- **The audit never prints source text.** `diff-audit.sh` printed the text of each line it flagged and hid only the lines it took for secrets, so a secret it did not recognize, such as a passphrase with spaces, could reach the output. It now prints only the file and line of each hit under the rule's own heading and advice, for every rule. A removed test is listed by its line before the change instead of its name. Open each hit to read it. A secret the patterns miss is now a missed finding, never a printed value.
+- **Project facts print no source lines.** `project-facts.sh` listed SwiftData usage and escape hatches with the text of each line, and printed `Package.swift` lines whole. It now lists each match by file and line, escape hatches with their kind, and from a manifest only the tools version, platforms, language modes, default isolation and feature names. A build setting value, condition or feature name of any other shape shows as "not shown".
 
 ### Fixed
-- **More secret forms in the audit.** `diff-audit.sh` printed a secret's value when it followed a comment and a `=` on the next line (`let token: String // per build` then `= "..."`), when a comment had no space before it, and in the body of a function named after a secret that returns a value (`func apiKey() -> String {`) or of a closure that opens after `in`, on its own line or after a call (`let key = make { seed in`). Each now stays hidden to its end, past comments of either kind. As a backstop, a quoted value with no spaces now prints as `"***"` in every line the audit shows, so a key the rules miss is still not printed. Quoted text with spaces, such as a message, still shows. Each form has a test.
+- **More secret forms in the audit.** `diff-audit.sh` missed a secret that followed a comment and a `=` on the next line (`let token: String // per build` then `= "..."`), one after a comment with no space before it, and the body of a function named after a secret that returns a value (`func apiKey() -> String {`) or of a closure that opens after `in`, on its own line or after a call (`let key = make { seed in`). Each is now followed to its end, past comments of either kind, and every line of it that holds text is listed as a possible secret. Each form has a test.
 - **Conditional build settings in project facts.** `project-facts.sh` left out a setting with a condition in a project file, such as `"SWIFT_VERSION[sdk=iphoneos*]" = 6.0`, and misread one with two conditions. Each value is now listed with its condition, so `SWIFT_VERSION` shows `6.0 for [sdk=iphoneos*]` beside its other values. Conditional upcoming feature flags are listed too.
 
 ## 1.1.7 (December 2026)

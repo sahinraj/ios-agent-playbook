@@ -4,7 +4,9 @@
 #   project-facts.sh [path]      path defaults to the current directory
 #
 # Read-only. It never builds, never resolves packages and never writes into
-# the project. Needs bash, find, grep, sed, awk, sort and uniq, and works with
+# the project. It prints paths, names and counts, and from source and settings
+# files only values of a known shape (versions, setting values, feature names),
+# never a line's text, so a secret in a file cannot reach the output. Needs bash, find, grep, sed, awk, sort and uniq, and works with
 # the bash 3.2 and BSD tools that ship with macOS.
 #
 # PLAYBOOK_FACTS_MAX   lines shown per list (default 12)
@@ -62,9 +64,11 @@ grep_files() {
   tr '\n' '\0' < "$1" | xargs -0 grep -lE -- "$2" /dev/null 2>/dev/null
 }
 
-# as_refs: turn file:line:text into "`file:line` text", trimmed.
+# as_refs [label]: turn file:line:text into "`file:line`", with the fixed label
+# after it when one is given. The text is dropped, and a line that does not
+# have that shape is dropped too, so no source text is printed.
 as_refs() {
-  sed -E 's/^([^:]+):([0-9]+):[[:space:]]*/`\1:\2` /' | cut -c1-170
+  sed -nE "s/^([^:]+):([0-9]+):.*\$/\`\1:\2\`${1:+ $1}/p"
 }
 
 find_files -type f -name '*.swift' > "$TMP/swift.txt"
@@ -117,6 +121,9 @@ setting() {
         }
         sub(/^"?[[:space:]]*=[[:space:]]*/, "", s)
         sub(/^"/, "", s); sub(/"$/, "", s)
+        # Only a value of the shape these settings take is printed.
+        if (s !~ /^[A-Za-z0-9._,$(){}* -]*$/ || length(s) > 40) s = "(value not shown)"
+        if (cond !~ /^(\[[A-Za-z0-9_=*.,-]*\])*$/) cond = "[condition not shown]"
         if (cond != "") s = s " for `" cond "`"
         print s
       }' \
@@ -148,7 +155,7 @@ if [ -s "$TMP/settings.txt" ]; then
   fi
   echo
   tr '\n' '\0' < "$TMP/settings.txt" \
-    | xargs -0 grep -hoE -- 'SWIFT_UPCOMING_FEATURE_[A-Z0-9_]+(\[[^]]*\])*"?[[:space:]]*=[[:space:]]*[A-Za-z]+' /dev/null 2>/dev/null \
+    | xargs -0 grep -hoE -- 'SWIFT_UPCOMING_FEATURE_[A-Z0-9_]+(\[[A-Za-z0-9_=*.,-]*\])*"?[[:space:]]*=[[:space:]]*[A-Za-z]+' /dev/null 2>/dev/null \
     | sed -E 's/"//g; s/[[:space:]]*=[[:space:]]*([A-Za-z]+)$/ = \1/' | sort | uniq -c \
     | awk '{ n = $1; $1 = ""; sub(/^ /, ""); printf "`%s` (%d)\n", $0, n }' > "$TMP/upcoming.txt"
   echo "Upcoming feature flags:"
@@ -161,13 +168,66 @@ fi
 echo
 
 # -------------------------------------------------------------- Package.swift
+# manifest_line: turn grep -n lines of a Package.swift into "- line N: what it
+# sets". Each value is printed only when it has the shape that setting takes
+# (a version, a platform, a language mode, a feature name). Anything else on
+# the line, such as a URL or flags, is never printed.
+manifest_line() {
+  awk '
+    # grab <text> <regex>: every match, without repeats, joined by ", ".
+    function grab(s, re,   v, m) {
+      v = ""
+      while (match(s, re)) {
+        m = substr(s, RSTART, RLENGTH)
+        if (index(", " v ", ", ", " m ", ") == 0) v = v (v == "" ? "" : ", ") m
+        s = substr(s, RSTART + RLENGTH)
+      }
+      return v
+    }
+    function after(s, re) { return match(s, re) ? substr(s, RSTART + RLENGTH) : "" }
+    function add(label, v) { out = out (out == "" ? "" : "; ") label " " (v == "" ? "(value not shown)" : v) }
+    function names(s, re,   v, m) {
+      v = ""
+      while (match(s, re)) {
+        m = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+        sub(/^[^"]*"/, "", m); sub(/".*$/, "", m)
+        v = v (v == "" ? "" : ", ") m
+      }
+      return v
+    }
+    {
+      n = $0; sub(/:.*$/, "", n)
+      l = $0; sub(/^[0-9]+:/, "", l)
+      out = ""
+      if (l ~ /swift-tools-version/) {
+        s = after(l, "swift-tools-version:?[[:space:]]*")
+        add("tools version", match(s, /^[0-9]+([.][0-9]+)*/) ? substr(s, 1, RLENGTH) : "")
+      }
+      if (l ~ /platforms[[:space:]]*:|[.](iOS|macOS|visionOS|watchOS|tvOS|macCatalyst)[(]/ && l !~ /swift-tools-version/)
+        add("platforms", grab(l, "[.](iOS|macOS|visionOS|watchOS|tvOS|macCatalyst)[(]([.]v[0-9_]+|\"[0-9.]+\")[)]"))
+      if (l ~ /swiftLanguage(Modes|Versions|Mode[(])/)
+        add("language modes", grab(after(l, "swiftLanguage(Modes|Versions|Mode)"), "[.]v[0-9][0-9_]*|[.]version[(]\"[0-9.]+\"[)]"))
+      if (l ~ /defaultIsolation/)
+        add("default isolation", grab(after(l, "defaultIsolation"), "MainActor[.]self|nil"))
+      if (l ~ /enableUpcomingFeature/)
+        add("upcoming features", names(l, "enableUpcomingFeature[(][[:space:]]*\"[A-Za-z0-9]+\""))
+      if (l ~ /enableExperimentalFeature/)
+        add("experimental features", names(l, "enableExperimentalFeature[(][[:space:]]*\"[A-Za-z0-9]+\""))
+      if (l ~ /strictConcurrency/)
+        add("strict concurrency", grab(after(l, "strictConcurrency"), "[.](complete|targeted|minimal)"))
+      if (l ~ /unsafeFlags/) add("unsafe flags", "")
+      if (out != "") printf "- line %s: %s\n", n, out
+    }
+  '
+}
+
 if [ -s "$TMP/packages.txt" ]; then
   echo "## Package manifests"
   echo
   head -n 8 "$TMP/packages.txt" | while IFS= read -r pkg; do
     echo "\`$pkg\`:"
     grep -nE -- 'swift-tools-version|platforms[[:space:]]*:|\.(iOS|macOS|visionOS|watchOS|tvOS|macCatalyst)\(|swiftLanguageModes|swiftLanguageVersions|swiftLanguageMode\(|defaultIsolation|enableUpcomingFeature|enableExperimentalFeature|strictConcurrency|unsafeFlags' "$pkg" 2>/dev/null \
-      | sed -E 's/^([0-9]+):[[:space:]]*/- line \1: `/; s/$/`/' | cut -c1-170 | head -n "$MAX"
+      | manifest_line | head -n "$MAX"
     echo
   done
   pkg_total="$(count_lines "$TMP/packages.txt")"
@@ -285,7 +345,11 @@ if [ "$swift_total" -gt 0 ]; then
   conc_row '`@MainActor`' '@MainActor'
   conc_row '`try!` and `as!`' 'try!|[[:space:]]as![[:space:]]'
   echo
-  grep_list "$TMP/swift.txt" '@unchecked[[:space:]]+Sendable|nonisolated\(unsafe\)|@preconcurrency' | as_refs > "$TMP/hatches.txt"
+  {
+    grep_list "$TMP/swift.txt" '@unchecked[[:space:]]+Sendable' | as_refs '`@unchecked Sendable`'
+    grep_list "$TMP/swift.txt" 'nonisolated\(unsafe\)' | as_refs '`nonisolated(unsafe)`'
+    grep_list "$TMP/swift.txt" '@preconcurrency' | as_refs '`@preconcurrency`'
+  } > "$TMP/hatches.txt"
   echo "Escape hatches (each one is a place the compiler was told to stop checking):"
   show "$TMP/hatches.txt"
   echo
