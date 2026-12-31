@@ -288,7 +288,7 @@ cd ~/path/to/YourApp
 "$SCRIPTS/diff-audit.sh" main                     # everything since the branch left main
 ```
 
-`diff-audit.sh` lists, with file and line: new concurrency silencers, `try!` and `as!`, lint suppressions, disabled or removed tests, possible force unwraps, legacy concurrency, unstructured tasks, debug output, sleeps, changed `@Model` files and changed project, signing, privacy and CI files. It prints the file and line of each hit and never the text of a line, so nothing from your source, a secret included, reaches its output. Open each hit to read it. `project-facts.sh` likewise prints paths, counts and file and line references, and only values of a known shape such as versions and setting values. Set `PLAYBOOK_AUDIT_STRICT=1` to make it exit 1 on blockers, for a pre-push hook or CI.
+`diff-audit.sh` lists, with file and line: new concurrency silencers, `try!` and `as!`, lint suppressions, disabled or removed tests, possible force unwraps, legacy concurrency, unstructured tasks, debug output, sleeps, possible secrets in changed Swift, `.env` and `.xcconfig` files (no other file type is checked for secrets), changed `@Model` files and changed project, signing, privacy, CI and `.env` files. It prints the file and line of each hit and never the text of a line, so nothing from your source, a secret included, reaches its output. Open each hit to read it. `project-facts.sh` likewise prints paths, counts and file and line references, and only values of a known shape such as versions and setting values. Set `PLAYBOOK_AUDIT_STRICT=1` to make it exit 1 on blockers, for a pre-push hook or CI.
 
 ## Benchmark
 
