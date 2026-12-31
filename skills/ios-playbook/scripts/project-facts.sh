@@ -108,12 +108,15 @@ done
 # A conditional setting, such as "SWIFT_VERSION[sdk=iphoneos*]" = 6.0 in a
 # project file or SWIFT_VERSION[config=Release][arch=*] = 6.0 in an .xcconfig,
 # is listed with its condition, since it applies only where that matches.
+# A value is printed only when it is one this setting takes: a version for the
+# deployment targets and SWIFT_VERSION, a device family list, or a word from
+# the setting's own set. Anything else shows as "(value not shown)".
 setting() {
   [ -s "$TMP/settings.txt" ] || return 0
   tr '\n' '\0' < "$TMP/settings.txt" \
     | xargs -0 grep -hE -- "^[[:space:]]*\"?$1(\[[^]]*\])*\"?[[:space:]]*=" /dev/null 2>/dev/null \
     | sed -E 's/[[:space:]]*\/\/.*$//; s/[[:space:]]*;[[:space:]]*$//' \
-    | awk '{
+    | awk -v key="$1" '{
         s = $0; cond = ""
         sub(/^[[:space:]]*"?[A-Za-z0-9_]+/, "", s)
         while (substr(s, 1, 1) == "[" && (p = index(s, "]")) > 0) {
@@ -121,8 +124,12 @@ setting() {
         }
         sub(/^"?[[:space:]]*=[[:space:]]*/, "", s)
         sub(/^"/, "", s); sub(/"$/, "", s)
-        # Only a value of the shape these settings take is printed.
-        if (s !~ /^[A-Za-z0-9._,$(){}* -]*$/ || length(s) > 40) s = "(value not shown)"
+        if (key ~ /_DEPLOYMENT_TARGET$/ || key == "SWIFT_VERSION") ok = (s ~ /^[0-9]+([.][0-9]+)*$/)
+        else if (key == "SWIFT_STRICT_CONCURRENCY") ok = (s ~ /^(minimal|targeted|complete)$/)
+        else if (key == "SWIFT_DEFAULT_ACTOR_ISOLATION") ok = (s ~ /^(MainActor|nonisolated)$/)
+        else if (key == "TARGETED_DEVICE_FAMILY") ok = (s ~ /^[0-9]+(,[0-9]+)*$/)
+        else ok = (s ~ /^(YES|NO)$/)
+        if (!ok) s = "(value not shown)"
         if (cond !~ /^(\[[A-Za-z0-9_=*.,-]*\])*$/) cond = "[condition not shown]"
         if (cond != "") s = s " for `" cond "`"
         print s
@@ -156,7 +163,7 @@ if [ -s "$TMP/settings.txt" ]; then
   echo
   tr '\n' '\0' < "$TMP/settings.txt" \
     | xargs -0 grep -hoE -- 'SWIFT_UPCOMING_FEATURE_[A-Z0-9_]+(\[[A-Za-z0-9_=*.,-]*\])*"?[[:space:]]*=[[:space:]]*[A-Za-z]+' /dev/null 2>/dev/null \
-    | sed -E 's/"//g; s/[[:space:]]*=[[:space:]]*([A-Za-z]+)$/ = \1/' | sort | uniq -c \
+    | sed -E 's/"//g; s/[[:space:]]*=[[:space:]]*([A-Za-z]+)$/ = \1/; / = (YES|NO)$/!s/ = [A-Za-z]+$/ = (value not shown)/' | sort | uniq -c \
     | awk '{ n = $1; $1 = ""; sub(/^ /, ""); printf "`%s` (%d)\n", $0, n }' > "$TMP/upcoming.txt"
   echo "Upcoming feature flags:"
   show "$TMP/upcoming.txt"

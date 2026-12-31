@@ -130,6 +130,53 @@ expect "$pfacts" '5.0 for `[condition not shown]` (1)' "a condition of an odd sh
 expect "$pfacts" '- `App/Store.swift:1` `@preconcurrency`' "an escape hatch is listed by kind"
 expect "$pfacts" '- `App/Store.swift:5`' "a model actor is listed by file and line"
 
+# Every listed setting shows only a value it takes. A plain word in any of
+# them, with or without a condition, shows as "not shown".
+smark="$TEST_ROOT/settings-markers"
+mkdir -p "$smark"
+skeys="IPHONEOS_DEPLOYMENT_TARGET MACOSX_DEPLOYMENT_TARGET XROS_DEPLOYMENT_TARGET WATCHOS_DEPLOYMENT_TARGET TVOS_DEPLOYMENT_TARGET SWIFT_VERSION SWIFT_STRICT_CONCURRENCY SWIFT_DEFAULT_ACTOR_ISOLATION SWIFT_APPROACHABLE_CONCURRENCY SWIFT_TREAT_WARNINGS_AS_ERRORS TARGETED_DEVICE_FAMILY"
+n=0
+: > "$smark/Markers.xcconfig"
+for k in $skeys; do
+  n=$((n + 1))
+  printf '%s = NOSRCS%02da\n%s[sdk=iphoneos*] = NOSRCS%02db\n' "$k" "$n" "$k" "$n" >> "$smark/Markers.xcconfig"
+done
+printf 'SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = NOSRCSUa\nSWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY[config=Release] = NOSRCSUb\n' >> "$smark/Markers.xcconfig"
+sfacts="$(bash "$SCRIPTS/project-facts.sh" "$smark")"
+refute "$sfacts" 'NOSRCS' "no setting prints a plain word"
+for k in $skeys; do
+  expect "$sfacts" "| \`$k\` | " "$k is listed"
+  row="$(printf '%s\n' "$sfacts" | grep -F "| \`$k\` | ")"
+  expect "$row" '(value not shown) (1)' "$k hides a plain word"
+  expect "$row" '(value not shown) for `[sdk=iphoneos*]` (1)' "$k hides a plain word with a condition"
+done
+expect "$sfacts" '`SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = (value not shown)` (1)' "an upcoming flag hides a plain word"
+expect "$sfacts" '`SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY[config=Release] = (value not shown)` (1)' "an upcoming flag hides a plain word with a condition"
+
+# The values each setting takes are still shown.
+sgood="$TEST_ROOT/settings-good"
+mkdir -p "$sgood"
+cat > "$sgood/Good.xcconfig" <<'EOF'
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
+IPHONEOS_DEPLOYMENT_TARGET[sdk=iphoneos*] = 18.4
+SWIFT_VERSION = 6
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+SWIFT_APPROACHABLE_CONCURRENCY = YES
+SWIFT_TREAT_WARNINGS_AS_ERRORS[config=Release] = NO
+TARGETED_DEVICE_FAMILY = 1,2
+SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES
+EOF
+gfacts="$(bash "$SCRIPTS/project-facts.sh" "$sgood")"
+expect "$gfacts" '18.4 for `[sdk=iphoneos*]` (1)' "a version with a condition"
+expect "$gfacts" '| `SWIFT_VERSION` | 6 (1) |' "a one-number Swift version"
+expect "$gfacts" '| `SWIFT_STRICT_CONCURRENCY` | complete (1) |' "a strict concurrency level"
+expect "$gfacts" '| `SWIFT_DEFAULT_ACTOR_ISOLATION` | MainActor (1) |' "a default isolation"
+expect "$gfacts" '| `SWIFT_APPROACHABLE_CONCURRENCY` | YES (1) |' "a YES setting"
+expect "$gfacts" '| `SWIFT_TREAT_WARNINGS_AS_ERRORS` | NO for `[config=Release]` (1) |' "a NO setting with a condition"
+expect "$gfacts" '| `TARGETED_DEVICE_FAMILY` | 1,2 (1) |' "a device family list"
+expect "$gfacts" '`SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES` (1)' "an upcoming flag set to YES"
+
 # An empty folder must not crash the script.
 mkdir -p "$TEST_ROOT/empty"
 empty="$(bash "$SCRIPTS/project-facts.sh" "$TEST_ROOT/empty")"
