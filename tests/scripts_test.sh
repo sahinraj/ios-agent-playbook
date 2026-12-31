@@ -1036,7 +1036,18 @@ oldgit="$TEST_ROOT/old-git"
 mkdir -p "$oldgit"
 cat > "$oldgit/git" <<EOF
 #!/bin/sh
-if [ "\$1" = "version" ] || [ "\$1" = "--version" ]; then echo "git version 2.43.0"; exit 0; fi
+# The first word that is not an option, or the value of -c, is the command.
+skip=0
+for a in "\$@"; do
+  if [ "\$skip" = 1 ]; then skip=0; continue; fi
+  case "\$a" in
+    --version) echo "git version 2.43.0"; exit 0 ;;
+    -c) skip=1 ;;
+    -*) ;;
+    version) echo "git version 2.43.0"; exit 0 ;;
+    *) break ;;
+  esac
+done
 exec "$realgit" "\$@"
 EOF
 chmod +x "$oldgit/git"
