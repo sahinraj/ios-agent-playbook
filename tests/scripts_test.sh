@@ -829,4 +829,241 @@ if [ -n "$utf8_locale" ] && printf 'let w = try! load()\n' > "$brepo/$bname" 2>/
   expect "$bfacts" 'SwiftData models (`@Model`): 1' "project facts read a file whose name is not UTF-8"
 fi
 
+# ------------------------------------------- programs named in git config
+# Git can start programs that config names: clean and process filters, hooks,
+# an fsmonitor, a git inside a submodule, and a fetch in a partial clone. Each
+# case below sets one up so that it leaves a mark file if it runs. Neither
+# script may leave a mark. Every check runs, and all failures are listed.
+prog_failures=0
+pfail() { printf 'FAIL: %s\n' "$*" >&2; prog_failures=$((prog_failures + 1)); }
+pexpect() { grep -qF -- "$2" <<<"$1" || pfail "$3: expected to find: $2"; }
+prefute() { if grep -qF -- "$2" <<<"$1"; then pfail "$3: did not expect: $2"; fi; }
+no_mark() {  # no_mark <mark file> <what>
+  if [ -e "$1" ]; then pfail "$2"; rm -f "$1"; fi
+}
+audit_in() {  # audit_in <dir> [base]: sets out and code
+  set +e
+  out="$(cd "$1" && shift && bash "$SCRIPTS/diff-audit.sh" "$@" 2>&1)"
+  code=$?
+  set -e
+}
+facts_in() {  # facts_in <dir>: sets out and code
+  set +e
+  out="$(bash "$SCRIPTS/project-facts.sh" "$1" 2>&1)"
+  code=$?
+  set -e
+}
+# Each script runs on its own copy, so that one script's work on a repository
+# (such as an index write) cannot hide what the other would do.
+copy_repo() {  # copy_repo <repo> <copy>: the copy's files all look touched to git
+  rm -rf "$2"
+  cp -R "$1" "$2"
+}
+marker_script() {  # marker_script <script> <mark> <rest of the script>
+  printf 'touch "%s"\n%s\n' "$2" "$3" > "$1"
+}
+
+# A clean filter runs when git compares a working-tree file with the index.
+mark="$TEST_ROOT/clean-ran"
+cfrepo="$TEST_ROOT/clean-filter"
+newrepo "$cfrepo"
+printf 'import Foundation\n' > "$cfrepo/App/A.swift"
+printf '*.swift filter=mark\n' > "$cfrepo/.gitattributes"
+git -C "$cfrepo" add -A
+git -C "$cfrepo" commit --quiet -m base
+marker_script "$TEST_ROOT/clean.sh" "$mark" 'cat'
+git -C "$cfrepo" config filter.mark.clean "sh $TEST_ROOT/clean.sh"
+printf 'let v = try! load()\n' >> "$cfrepo/App/A.swift"
+copy_repo "$cfrepo" "$cfrepo-facts"
+audit_in "$cfrepo"
+no_mark "$mark" "diff-audit must not run a clean filter from config"
+pexpect "$out" 'Not audited: 1 changed file(s) use a git filter' "a changed file that uses a filter is named, not audited"
+facts_in "$cfrepo-facts"
+no_mark "$mark" "project-facts must not run a clean filter from config"
+
+# A process filter is a long-running program that git starts for the same job.
+mark="$TEST_ROOT/process-ran"
+pfrepo="$TEST_ROOT/process-filter"
+newrepo "$pfrepo"
+printf 'import Foundation\n' > "$pfrepo/App/A.swift"
+printf '*.swift filter=proc\n' > "$pfrepo/.gitattributes"
+git -C "$pfrepo" add -A
+git -C "$pfrepo" commit --quiet -m base
+marker_script "$TEST_ROOT/process.sh" "$mark" 'exit 1'
+git -C "$pfrepo" config filter.proc.process "sh $TEST_ROOT/process.sh"
+printf 'let v = try! load()\n' >> "$pfrepo/App/A.swift"
+copy_repo "$pfrepo" "$pfrepo-facts"
+audit_in "$pfrepo"
+no_mark "$mark" "diff-audit must not run a process filter from config"
+facts_in "$pfrepo-facts"
+no_mark "$mark" "project-facts must not run a process filter from config"
+
+# Git LFS stores a pointer, and its clean filter turns the file back into that
+# pointer. With the filter off, an untouched file whose time changed would look
+# changed, with its whole content as added lines. Such a file is left out of
+# the counts and the hits, and named.
+mark="$TEST_ROOT/lfs-ran"
+lrepo="$TEST_ROOT/lfs"
+newrepo "$lrepo"
+printf '*.swift filter=lfs\n' > "$lrepo/.gitattributes"
+marker_script "$TEST_ROOT/lfs-clean.sh" "$mark" 'cat >/dev/null
+printf "version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 20\n"'
+git -C "$lrepo" config filter.lfs.clean "sh $TEST_ROOT/lfs-clean.sh"
+git -C "$lrepo" config filter.lfs.required true
+printf 'let v = try! load()\n' > "$lrepo/App/Big.swift"
+git -C "$lrepo" add -A
+git -C "$lrepo" commit --quiet -m base
+rm -f "$mark"
+touch -t 202001010000 "$lrepo/App/Big.swift"
+copy_repo "$lrepo" "$lrepo-facts"
+audit_in "$lrepo"
+no_mark "$mark" "diff-audit must not run the Git LFS clean filter"
+pexpect "$out" '- Files changed: 0 (0 Swift)' "an untouched Git LFS file is not counted as changed"
+prefute "$out" 'App/Big.swift:1' "an untouched Git LFS file gives no hits"
+pexpect "$out" 'Not audited: 1 changed file(s) use a git filter' "a Git LFS file is named as not audited"
+pexpect "$out" '- `App/Big.swift`' "the Git LFS file is listed by name"
+facts_in "$lrepo-facts"
+no_mark "$mark" "project-facts must not run the Git LFS clean filter"
+pexpect "$out" '- Uncommitted changes: 0 files' "project facts do not count an untouched Git LFS file"
+pexpect "$out" '1 more use a git filter' "project facts name the files they could not compare"
+
+# A hook runs when the index is written. Neither script writes the index, so
+# post-index-change never fires, even when a file's time changed.
+mark="$TEST_ROOT/hook-ran"
+hrepo="$TEST_ROOT/hooks"
+newrepo "$hrepo"
+printf 'import Foundation\n' > "$hrepo/App/A.swift"
+printf 'import Foundation\n' > "$hrepo/App/B.swift"
+git -C "$hrepo" add -A
+git -C "$hrepo" commit --quiet -m base
+mkdir -p "$hrepo/.git/hooks"
+printf '#!/bin/sh\ntouch "%s"\n' "$mark" > "$hrepo/.git/hooks/post-index-change"
+chmod +x "$hrepo/.git/hooks/post-index-change"
+touch -t 202001010000 "$hrepo/App/A.swift"
+printf 'let v = try! load()\n' >> "$hrepo/App/B.swift"
+copy_repo "$hrepo" "$hrepo-facts"
+index_before="$(cksum < "$hrepo/.git/index")"
+audit_in "$hrepo"
+no_mark "$mark" "diff-audit must not run a hook"
+[ "$(cksum < "$hrepo/.git/index")" = "$index_before" ] || pfail "diff-audit must not write the index"
+pexpect "$(section_of "$out" "Forced try or cast")" '- `App/B.swift:2`' "the audit still sees the change"
+facts_in "$hrepo-facts"
+no_mark "$mark" "project-facts must not run a hook"
+[ "$(cksum < "$hrepo-facts/.git/index")" = "$index_before" ] || pfail "project-facts must not write the index"
+
+# An fsmonitor hook runs when git reads the index with core.fsmonitor set.
+mark="$TEST_ROOT/fsmonitor-ran"
+mrepo="$TEST_ROOT/fsmonitor"
+newrepo "$mrepo"
+printf 'import Foundation\n' > "$mrepo/App/A.swift"
+git -C "$mrepo" add -A
+git -C "$mrepo" commit --quiet -m base
+marker_script "$TEST_ROOT/fsmonitor.sh" "$mark" 'exit 1'
+git -C "$mrepo" config core.fsmonitor "$TEST_ROOT/fsmonitor.sh"
+chmod +x "$TEST_ROOT/fsmonitor.sh"
+printf 'let v = try! load()\n' >> "$mrepo/App/A.swift"
+audit_in "$mrepo"
+no_mark "$mark" "diff-audit must not run an fsmonitor hook"
+facts_in "$mrepo"
+no_mark "$mark" "project-facts must not run an fsmonitor hook"
+
+# A submodule has its own config. To see whether a submodule changed, git runs
+# another git inside it, and diff.submodule=diff runs a git diff there, so the
+# submodule's own filter and textconv programs would run.
+mark="$TEST_ROOT/submodule-ran"
+srepo="$TEST_ROOT/super"
+newrepo "$srepo"
+printf 'import Foundation\n' > "$srepo/App/A.swift"
+newrepo "$srepo/Sub"
+printf 'import Foundation\n' > "$srepo/Sub/App/S.swift"
+printf '*.swift filter=subclean diff=subtext\n' > "$srepo/Sub/.gitattributes"
+git -C "$srepo/Sub" add -A
+git -C "$srepo/Sub" commit --quiet -m sub-base
+printf '[submodule "Sub"]\n\tpath = Sub\n\turl = ./Sub\n' > "$srepo/.gitmodules"
+git -C "$srepo" -c advice.addEmbeddedRepo=false add -A 2>/dev/null
+git -C "$srepo" commit --quiet -m base
+printf 'let s = 1\n' >> "$srepo/Sub/App/S.swift"
+git -C "$srepo/Sub" commit --quiet -am sub-next
+marker_script "$TEST_ROOT/sub-clean.sh" "$mark" 'cat'
+marker_script "$TEST_ROOT/sub-text.sh" "$mark" 'cat "$1"'
+git -C "$srepo/Sub" config filter.subclean.clean "sh $TEST_ROOT/sub-clean.sh"
+git -C "$srepo/Sub" config diff.subtext.textconv "sh $TEST_ROOT/sub-text.sh"
+git -C "$srepo" config diff.submodule diff
+printf 'let t = try! load()\n' >> "$srepo/Sub/App/S.swift"
+printf 'let v = try! load()\n' >> "$srepo/App/A.swift"
+copy_repo "$srepo" "$srepo-facts"
+audit_in "$srepo"
+no_mark "$mark" "diff-audit must not run a program from a submodule's config"
+pexpect "$(section_of "$out" "Forced try or cast")" '- `App/A.swift:2`' "the superproject is still audited"
+facts_in "$srepo-facts"
+no_mark "$mark" "project-facts must not run a program from a submodule's config"
+
+# An external diff program from config is not run either.
+mark="$TEST_ROOT/extdiff-ran"
+xrepo="$TEST_ROOT/external-diff"
+newrepo "$xrepo"
+printf 'import Foundation\n' > "$xrepo/App/A.swift"
+git -C "$xrepo" add -A
+git -C "$xrepo" commit --quiet -m base
+marker_script "$TEST_ROOT/extdiff.sh" "$mark" 'exit 0'
+git -C "$xrepo" config diff.external "sh $TEST_ROOT/extdiff.sh"
+printf 'let v = try! load()\n' >> "$xrepo/App/A.swift"
+audit_in "$xrepo"
+no_mark "$mark" "diff-audit must not run an external diff from config"
+pexpect "$(section_of "$out" "Forced try or cast")" '- `App/A.swift:2`' "an external diff does not hide a change"
+
+# A partial clone downloads a missing object when git needs it, by running a
+# fetch, which starts the upload program named in config. The audit downloads
+# nothing: it stops instead. A git too old to be stopped is refused.
+mark="$TEST_ROOT/fetch-ran"
+remote="$TEST_ROOT/promisor"
+newrepo "$remote"
+printf 'let a = 1\n' > "$remote/App/A.swift"
+git -C "$remote" add -A
+git -C "$remote" commit --quiet -m one
+printf 'let a = 2\n' > "$remote/App/A.swift"
+git -C "$remote" commit --quiet -am two
+git -C "$remote" config uploadpack.allowFilter true
+git -C "$remote" config uploadpack.allowAnySHA1InWant true
+partial="$TEST_ROOT/partial"
+git clone --quiet --filter=blob:none "file://$remote" "$partial"
+marker_script "$TEST_ROOT/upload.sh" "$mark" 'exec git upload-pack "$@"'
+git -C "$partial" config remote.origin.uploadpack "sh $TEST_ROOT/upload.sh"
+audit_in "$partial" HEAD~1
+no_mark "$mark" "diff-audit must not download missing objects in a partial clone"
+[ "$code" -eq 2 ] || pfail "diff-audit should stop with exit 2 when an object is missing, got $code"
+oldgit="$TEST_ROOT/old-git"
+mkdir -p "$oldgit"
+cat > "$oldgit/git" <<EOF
+#!/bin/sh
+# The first word that is not an option, or the value of -c, is the command.
+skip=0
+for a in "\$@"; do
+  if [ "\$skip" = 1 ]; then skip=0; continue; fi
+  case "\$a" in
+    --version) echo "git version 2.43.0"; exit 0 ;;
+    -c) skip=1 ;;
+    -*) ;;
+    version) echo "git version 2.43.0"; exit 0 ;;
+    *) break ;;
+  esac
+done
+exec "$realgit" "\$@"
+EOF
+chmod +x "$oldgit/git"
+set +e
+out="$(cd "$partial" && PATH="$oldgit:$PATH" bash "$SCRIPTS/diff-audit.sh" 2>&1)"
+code=$?
+set -e
+no_mark "$mark" "diff-audit must not download missing objects with an older git"
+[ "$code" -eq 2 ] || pfail "diff-audit should refuse a partial clone with git older than 2.44, got $code"
+pexpect "$out" 'partial clone' "the refusal says why"
+set +e
+out="$(PATH="$oldgit:$PATH" bash "$SCRIPTS/project-facts.sh" "$partial" 2>&1)"
+set -e
+no_mark "$mark" "project-facts must not download missing objects with an older git"
+pexpect "$out" '- Uncommitted changes: unknown' "project facts do not run git status in a partial clone with an older git"
+
+[ "$prog_failures" -eq 0 ] || fail "$prog_failures check(s) on programs named in git config failed"
+
 printf 'script tests passed\n'

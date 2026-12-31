@@ -133,7 +133,7 @@ ios-agent-playbook/
 └── .claude-plugin/                         Claude Code plugin and marketplace manifests
 ```
 
-Both scripts are read-only. They need only bash, grep, sed, awk and find, and run with the bash 3.2 and BSD tools that ship with macOS. CI runs the test suite on macOS and Linux.
+Both scripts are read-only. They never write git's index and never start a program that git config names, such as a hook, a Git LFS filter or a git inside a submodule. They need only bash, grep, sed, awk and find, and run with the bash 3.2 and BSD tools that ship with macOS. CI runs the test suite on macOS and Linux.
 
 In Claude Code the skill costs about 290 tokens of context until it is used, and about 4,500 when it loads. References are read only when a task needs them.
 
