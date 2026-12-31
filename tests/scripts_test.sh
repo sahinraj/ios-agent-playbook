@@ -998,6 +998,20 @@ pexpect "$(section_of "$out" "Forced try or cast")" '- `App/A.swift:2`' "the sup
 facts_in "$srepo-facts"
 no_mark "$mark" "project-facts must not run a program from a submodule's config"
 
+# An external diff program from config is not run either.
+mark="$TEST_ROOT/extdiff-ran"
+xrepo="$TEST_ROOT/external-diff"
+newrepo "$xrepo"
+printf 'import Foundation\n' > "$xrepo/App/A.swift"
+git -C "$xrepo" add -A
+git -C "$xrepo" commit --quiet -m base
+marker_script "$TEST_ROOT/extdiff.sh" "$mark" 'exit 0'
+git -C "$xrepo" config diff.external "sh $TEST_ROOT/extdiff.sh"
+printf 'let v = try! load()\n' >> "$xrepo/App/A.swift"
+audit_in "$xrepo"
+no_mark "$mark" "diff-audit must not run an external diff from config"
+pexpect "$(section_of "$out" "Forced try or cast")" '- `App/A.swift:2`' "an external diff does not hide a change"
+
 # A partial clone downloads a missing object when git needs it, by running a
 # fetch, which starts the upload program named in config. The audit downloads
 # nothing: it stops instead. A git too old to be stopped is refused.
