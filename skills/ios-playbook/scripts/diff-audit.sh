@@ -565,7 +565,7 @@ secret_env env CONF_TEMPLATE_RE="$CONF_TEMPLATE_RE" CONF_RE="$CONF_RE" awk -F'\t
       e = index(substr(v, 2), q)
       return e ? substr(v, 2, e - 1) : substr(v, 2)
     }
-    if (xc) sub(/[/][/].*$/, "", v)
+    if (xc) sub(/\/\/.*$/, "", v)
     else sub(/[[:space:]]#.*$/, "", v)
     return trim(v)
   }
@@ -573,7 +573,7 @@ secret_env env CONF_TEMPLATE_RE="$CONF_TEMPLATE_RE" CONF_RE="$CONF_RE" awk -F'\t
     t = code($0)
     xc = ($2 ~ /[.]xcconfig$/)
     tmpl = ($2 ~ ENVIRON["CONF_TEMPLATE_RE"])
-    sub(/^[[:space:]]*(#+|[/][/]+)[[:space:]]*/, "", t)
+    sub(/^[[:space:]]*(#+|\/\/+)[[:space:]]*/, "", t)
     sub(/^export[[:space:]]+/, "", t)
     # An .xcconfig condition such as [config=Debug] holds a "=" of its own.
     if (match(t, /^[^=[]*([[][^]]*[]][[:space:]]*)+/)) {
