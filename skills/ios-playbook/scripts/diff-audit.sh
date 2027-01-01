@@ -356,14 +356,40 @@ function hmore(t,   m) {
 # for a plain literal, or """ followed by the same number of "#" as opened
 # a raw one (#"""). A """ inside a raw literal, or an escaped \""" in a plain
 # one, is string content. tq returns 1 when the line leaves the literal state
-# changed, and sets tqrest to the text after the last delimiter it read.
+# changed, sets tqrest to the text after the last delimiter it read, and sets
+# tqn to the number of delimiters. A """ in a comment is not a delimiter.
 function tqbs(s, p,   n) {
   n = 0
   while (p - n > 1 && substr(s, p - n - 1, 1) == "\\") n++
   return n % 2
 }
+# tqopen returns where the next literal opens in code, or 0, and sets tqlen to
+# the length of its delimiter. It reads past comments and one-line literals, so
+# the "//" of "https://..." does not start a comment.
+function tqopen(s,   i, j, n, c, k, h, com) {
+  n = length(s); i = 1; com = hcom
+  while (i <= n) {
+    c = substr(s, i, 1)
+    if (com) { if (substr(s, i, 2) == "*/") { com = 0; i++ } i++; continue }
+    if (c == "\\") { i += 2; continue }
+    if (c == "/" && substr(s, i + 1, 1) == "/") return 0
+    if (c == "/" && substr(s, i + 1, 1) == "*") { com = 1; i += 2; continue }
+    if (c != "#" && c != "\"") { i++; continue }
+    j = i; h = ""
+    while (substr(s, j, 1) == "#") { h = h "#"; j++ }
+    if (substr(s, j, 1) != "\"") { i = j; continue }
+    k = j - i
+    if (substr(s, j, 3) == "\"\"\"") { tqlen = k + 3; return i }
+    for (i = j + 1; i <= n; i++) {
+      c = substr(s, i, 1)
+      if (!k && c == "\\") { i++; continue }
+      if (c == "\"" && substr(s, i + 1, k) == h) { i += k + 1; break }
+    }
+  }
+  return 0
+}
 function tq(s, inside,   p, k, n, d, c) {
-  n = 0; tqrest = s
+  n = 0; tqn = 0; tqrest = s
   while (1) {
     if (inside) {
       if (hraw > 0) {
@@ -380,12 +406,12 @@ function tq(s, inside,   p, k, n, d, c) {
       }
       s = substr(s, p + d); inside = 0; n++; tqrest = s
     } else {
-      if (!match(s, /#*"""/)) break
-      p = RSTART; k = RLENGTH
-      if (tqbs(s, p)) { s = substr(s, p + k); continue }
-      hraw = k - 3; s = substr(s, p + k); inside = 1; n++; tqrest = s
+      if (!index(s, "\"\"\"")) break
+      p = tqopen(s); if (!p) break
+      k = tqlen; hraw = k - 3; s = substr(s, p + k); inside = 1; n++; tqrest = s
     }
   }
+  tqn = n
   return n % 2
 }
 # When a literal closes inside a continued expression or a body, tracking goes
@@ -403,8 +429,9 @@ function track(file, line, text,   h, q, lc, t, blank, fn) {
   t = text; gsub(/"""/, "", t)
   if (hstate != 2) t = strip(t)
   lc = tolower(text)
-  # A line that is only a comment, or empty, but not one that holds a """.
-  blank = (t ~ /^[[:space:]]*$/ && !index(text, "\"\"\""))
+  # A line that is only a comment, or empty, but not one that opens or closes a
+  # multi-line literal.
+  blank = (t ~ /^[[:space:]]*$/ && !tqn)
   if (hstate == 2) { h = 1; if (q) { tqclose(); q = 0 } }
   else if (hstate == 1) {
     h = 1
@@ -521,7 +548,7 @@ rule "$TMP/b-lint.txt"        'swiftlint:disable|swift-format-ignore|swiftformat
 # .disabled(_:) view modifier always takes a Bool, so it is not matched.
 rule "$TMP/b-disabled.txt"    '[.]disabled[(][[:space:]]*("|if:|[)])|XCTSkip'
 
-rule "$TMP/r-legacy.txt"      'DispatchQueue|DispatchGroup|DispatchSemaphore|OperationQueue|Task[.]detached|NSLock|os_unfair_lock'
+rule "$TMP/r-legacy.txt"      'DispatchQueue|DispatchGroup|DispatchSemaphore|OperationQueue|Task[.]detached|NSLock|NSRecursiveLock|os_unfair_lock|OSAllocatedUnfairLock'
 rule "$TMP/r-tasks.txt"       '(^|[^A-Za-z0-9_.])Task[[:space:]]*([(][^)]*[)])?[[:space:]]*[{]'
 rule "$TMP/r-debug.txt"       '(^|[^A-Za-z0-9_.])(print|debugPrint|dump|NSLog)[(]'
 rule "$TMP/r-todo.txt"        'TODO|FIXME|HACK' no
@@ -615,9 +642,15 @@ awk -F'\t' "$AWK_CODE"'
 # Functions removed from test files whose name does not reappear in the same
 # file. A test that was only edited keeps its name, so it is not listed. The
 # name is used only to compare: each one is listed by its line before the
-# change, so no text from the file is printed.
+# change, so no text from the file is printed. A name in backticks, such as a
+# Swift Testing raw identifier, is read whole, and `foo` is the same name as foo.
 awk -F'\t' "$AWK_CODE"'
   function fname(s,   m) {
+    if (match(s, /func[[:space:]]+`[^`]+`/)) {
+      m = substr(s, RSTART, RLENGTH - 1)
+      sub(/func[[:space:]]+`/, "", m)
+      return m
+    }
     if (match(s, /func[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
       m = substr(s, RSTART, RLENGTH)
       sub(/func[[:space:]]+/, "", m)

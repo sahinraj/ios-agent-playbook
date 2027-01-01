@@ -88,6 +88,39 @@ expect "$cfacts" '| `SWIFT_TREAT_WARNINGS_AS_ERRORS` | YES for `[config=Release]
 expect "$cfacts" '| `SWIFT_DEFAULT_ACTOR_ISOLATION` | MainActor for `[sdk=iphoneos*][arch=*]` (1) |' "an xcconfig setting with two conditions"
 expect "$cfacts" '`SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY[sdk=iphoneos*] = YES` (1)' "a conditional upcoming feature flag"
 
+# Quoted conditions, access levels on imports, and comment lines (#25).
+acc="$TEST_ROOT/access"
+mkdir -p "$acc/A.xcodeproj"
+printf '\t"IPHONEOS_DEPLOYMENT_TARGET[sdk=iphoneos*]" = 18.0;\n\t"SWIFT_VERSION[config=Debug]" = 6.0;\n' > "$acc/A.xcodeproj/project.pbxproj"
+cat > "$acc/A.swift" <<'EOF'
+internal import SwiftUI
+private import SwiftData
+public import Observation
+@preconcurrency package import Combine
+fileprivate import CloudKit
+@_spi(Private) import UIKit
+// import AppKit
+import SwiftUIExtras
+// Do not use @unchecked Sendable here
+    // TODO: remove the DispatchQueue reference
+/// Replaces the old @Model and ModelContainer(for:) code.
+let queue = DispatchQueue(label: "a") // not @unchecked Sendable
+let url = "https://example.com"; let lock = NSRecursiveLock()
+EOF
+printf '// DispatchQueue and NSLock are gone\n' > "$acc/B.swift"
+afacts="$(bash "$SCRIPTS/project-facts.sh" "$acc")"
+expect "$afacts" '| `IPHONEOS_DEPLOYMENT_TARGET` | 18.0 for `[sdk=iphoneos*]` (1) |' "a quoted deployment target with a condition"
+expect "$afacts" '| `SWIFT_VERSION` | 6.0 for `[config=Debug]` (1) |' "a quoted Swift version with a condition"
+for fw in SwiftUI SwiftData Observation Combine CloudKit UIKit; do
+  expect "$afacts" "| \`$fw\` | 1 |" "$fw is counted with an access level or attribute"
+done
+refute "$afacts" '| `AppKit` |' "an import in a comment is not counted"
+expect "$afacts" '| `DispatchQueue`, `OperationQueue` | 1 | 1 |' "a queue in a comment is not counted"
+expect "$afacts" '| Semaphores and locks | 1 | 1 |' "a // inside a string does not make the line a comment"
+expect "$afacts" '| `@unchecked Sendable` | 1 | 1 |' "only whole comment lines are left out"
+expect "$afacts" '- `A.swift:12` `@unchecked Sendable`' "the code line is the one listed"
+expect "$afacts" 'SwiftData models (`@Model`): 0' "a model in a comment is not counted"
+
 # No source text: every line below carries a NOSRC marker, and none may be printed.
 # Values are printed only in the shape their setting takes, so a URL, flags, a
 # spaced name or an odd condition shows as "not shown".
@@ -1205,5 +1238,211 @@ prefute "$out" "$ESC" "no escape character from a name reaches the output"
 pexpect "$out" 'Note: 1 path(s) have a newline in the name' "a name that cannot be listed is counted"
 
 [ "$prog_failures" -eq 0 ] || fail "$prog_failures check(s) failed, listed above"
+
+# ------------------------------------------------ raw names, locks and comments
+irepo="$TEST_ROOT/issues"
+newrepo "$irepo"
+mkdir -p "$irepo/AppTests"
+printf 'import Foundation\n' > "$irepo/App/Keys.swift"
+cat > "$irepo/AppTests/RawTests.swift" <<'EOF'
+import Testing
+@Suite struct RawTests {
+    @Test func `skips deleted rows`() {
+        #expect(true)
+    }
+    @Test func `keeps new rows`() {
+        #expect(true)
+    }
+    @Test func `plain`() {}
+}
+EOF
+git -C "$irepo" add -A
+git -C "$irepo" commit --quiet -m "baseline"
+
+# An edited body, and a name that loses backticks it did not need, remove nothing (#22).
+cat > "$irepo/AppTests/RawTests.swift" <<'EOF'
+import Testing
+@Suite struct RawTests {
+    @Test func `skips deleted rows`() async {
+        #expect(1 == 1)
+    }
+    @Test func `keeps new rows`() {
+        #expect(true)
+    }
+    @Test func plain() {}
+}
+EOF
+out="$(cd "$irepo" && PLAYBOOK_AUDIT_STRICT=1 bash "$SCRIPTS/diff-audit.sh")" || fail "an edited raw-named test is not a blocker"
+refute "$out" '### Test functions removed' "an edited raw-named test is not removed"
+
+# A deleted one is a blocker, and its name is not printed (#22).
+cat > "$irepo/AppTests/RawTests.swift" <<'EOF'
+import Testing
+@Suite struct RawTests {
+    @Test func `keeps new rows`() {
+        #expect(true)
+    }
+    @Test func `plain`() {}
+}
+EOF
+code=0
+out="$(cd "$irepo" && PLAYBOOK_AUDIT_STRICT=1 bash "$SCRIPTS/diff-audit.sh")" || code=$?
+[[ "$code" == 1 ]] || fail "a deleted raw-named test should exit 1 in strict mode, got $code"
+expect "$out" '### Test functions removed (1)' "a deleted raw-named test"
+expect "$out" '- `AppTests/RawTests.swift`, line 3 before this change' "the line of a deleted raw-named test"
+refute "$out" 'skips deleted rows' "the name of a deleted test is never printed"
+git -C "$irepo" checkout --quiet -- AppTests
+
+# Locks (#31), secrets in a wrapped literal and .env (#23), and """ in comments (#31).
+cat > "$irepo/App/Keys.swift" <<'EOF'
+enum Keys {
+    static let apiKey = "ISS01" // note: avoid """ here
+    let plain1 = "not listed"
+    let lock = NSRecursiveLock()
+    let other = OSAllocatedUnfairLock()
+    static let authToken = Data("ISS02".utf8)
+    static let clientSecret = String("ISS03")
+    static let signingKey: [UInt8] = [UInt8]("ISS04".utf8)
+    let plain2 = "not listed"
+    static let password = "https://ISS05" /* """ */
+    let plain3 = "not listed"
+    static let passphrase = """ // TODO
+        ISS06
+        """
+    let plain4 = "not listed"
+    static let accessKey =
+        // avoid """ here
+        "ISS07"
+    let plain5 = "not listed"
+    static let token = #"""
+        ISS08 // """
+        ISS09
+        """#
+    let plain6 = "not listed"
+    static let secret = ("https://a", """
+        ISS10
+        """)
+    let plain7 = "not listed"
+}
+EOF
+printf 'API_KEY=ISS11\n' > "$irepo/.env"
+out="$(cd "$irepo" && PLAYBOOK_AUDIT_MAX=50 bash "$SCRIPTS/diff-audit.sh")"
+expect "$out" '### Legacy concurrency (2)' "recursive and unfair locks"
+expect "$(section_of "$out" "Legacy concurrency")" '- `App/Keys.swift:4`' "NSRecursiveLock"
+expect "$(section_of "$out" "Legacy concurrency")" '- `App/Keys.swift:5`' "OSAllocatedUnfairLock"
+secrets="$(section_of "$out" "Possible secrets in source")"
+for n in $(grep -n 'ISS' "$irepo/App/Keys.swift" | cut -d: -f1); do
+  expect "$secrets" "\`App/Keys.swift:$n\`" "the secret on line $n"
+done
+for n in $(grep -n 'plain' "$irepo/App/Keys.swift" | cut -d: -f1); do
+  refute "$secrets" "\`App/Keys.swift:$n\`" "line $n is not a secret"
+done
+expect "$(section_of "$out" "Possible secrets in .env and .xcconfig files")" '- `.env:1`' "a key in a new .env file"
+expect "$(section_of "$out" "Sensitive files changed")" '- `.env`' "a new .env file is sensitive"
+refute "$out" 'ISS' "no secret value is printed"
+
+# ------------------------------------- the commands in the Claude directory copy
+# That copy has no scripts, so its diff audit is a list of commands. Run them as
+# written, in one shell, on a repo with a hit for each (#24).
+drepo="$TEST_ROOT/doc audit"
+newrepo "$drepo"
+mkdir -p "$drepo/Tests" "$drepo/My Models" "$drepo/fastlane"
+printf 'import Testing\n@Test\nfunc oldCase() {}\n@Test func edited() { #expect(true) }\n@Test func `raw name`() {}\n' > "$drepo/Tests/RetryCases.swift"
+printf '@Model final class Gone {}\n' > "$drepo/My Models/Gone.swift"
+printf '@Model final class Kept {\n    var a = 1\n}\n' > "$drepo/My Models/Kept One.swift"
+printf '@Model final class Plain {}\n' > "$drepo/My Models/Plain.swift"
+printf 'import Foundation\n' > "$drepo/App/Old.swift"
+git -C "$drepo" add -A
+git -C "$drepo" commit --quiet -m "baseline"
+printf 'import Testing\n@Test func edited() { #expect(1 == 1); _ = try! load() }\n' > "$drepo/Tests/RetryCases.swift"
+rm "$drepo/My Models/Gone.swift"
+printf '@Model final class Kept {\n    var a = 2\n}\n' > "$drepo/My Models/Kept One.swift"
+printf 'final class Plain {}\n' > "$drepo/My Models/Plain.swift"
+printf 'import Foundation\n// try! in a comment, and DispatchQueue\nlet q = DispatchQueue.main\n' > "$drepo/App/Old.swift"
+cat > "$drepo/App/New File.swift" <<'EOF'
+let a = try! load()
+// let b = try! load()
+final class Box: @unchecked Sendable {}
+let t = Task(priority: .high) { }
+let l = OSAllocatedUnfairLock()
+let u = name!
+// TODO: later
+let apiKey = Data("DOC01".utf8)
+let b = "ghp_DOC02abcdefgh"
+let notes = "@Model"
+EOF
+printf 'The @Model macro\n' > "$drepo/README.md"
+printf 'x\n' > "$drepo/App.xcscheme"
+printf 'x\n' > "$drepo/All.xctestplan"
+printf 'x\n' > "$drepo/fastlane/Fastfile"
+printf 'x\n' > "$drepo/ExportOptions.plist"
+printf 'K=DOC03\n' > "$drepo/.env"
+printf 'K=\n' > "$drepo/.env.example"
+doc="$ROOT/claude-plugin/skills/ios-playbook/references/diff-audit.md"
+# Every block but the one that compares with another branch.
+awk '/^```bash/ { on = 1; n++; next } /^```/ { on = 0; next } on && n != 2 { print }' "$doc" > "$TEST_ROOT/doc-audit.sh"
+grep -q '^added()' "$TEST_ROOT/doc-audit.sh" || fail "the directory copy's audit commands were not found"
+dout="$(cd "$drepo" && bash "$TEST_ROOT/doc-audit.sh" 2>&1)"
+want="$(cat <<'EOF'
+App/New File.swift:3
+App/New File.swift:1
+Tests/RetryCases.swift: oldCase
+Tests/RetryCases.swift: raw name
+Tests/RetryCases.swift:2
+Tests/RetryCases.swift:2
+App/New File.swift:1
+App/New File.swift:6
+App/Old.swift:3
+App/New File.swift:5
+App/New File.swift:4
+App/New File.swift:7
+App/New File.swift:8
+App/New File.swift:9
+My Models/Kept One.swift
+App/New File.swift
+My Models/Gone.swift
+My Models/Plain.swift
+All.xctestplan
+App.xcscheme
+ExportOptions.plist
+fastlane/Fastfile
+.env
+EOF
+)"
+[[ "$dout" == "$want" ]] || fail "the directory copy's audit commands gave: $(diff <(echo "$want") <(echo "$dout") || true)"
+
+# ------------------------------------------------ commands in verification-gates
+gates="$ROOT/skills/ios-playbook/references/verification-gates.md"
+# Gate 1: a warning counts only for the file that was touched (#29).
+LOG_DIR="$TEST_ROOT/gate logs"
+mkdir -p "$LOG_DIR"
+printf '%s\n' "$drepo/App/DetailView.swift:1:2: warning: not yours" "$drepo/App/View.swift:3:4: warning: yours" \
+  "$drepo/Packages/Core/View.swift:5:6: warning: not yours" "$drepo/App/Old.swift:7:8: warning: yours" > "$LOG_DIR/build.log"
+printf 'let v = 1\n' > "$drepo/App/View.swift"
+awk '/^Pass means exit 0/ { found = 1 } found && /^```bash/ { on = 1; next } on && /^```/ { exit } on { print }' "$gates" > "$TEST_ROOT/gate1.sh"
+for from in . App; do
+  gout="$(cd "$drepo/$from" && LOG_DIR="$LOG_DIR" bash "$TEST_ROOT/gate1.sh")"
+  [[ "$gout" == "$drepo/App/Old.swift:7:8: warning: yours
+$drepo/App/View.swift:3:4: warning: yours" ]] || fail "gate 1 from $from should list only the touched files: $gout"
+done
+
+# Gate 6: the app is picked, not a UI test runner, an App Clip or a watch app (#29).
+fakexc="$TEST_ROOT/fakexc"
+mkdir -p "$fakexc"
+cat > "$fakexc/xcodebuild" <<'EOF'
+#!/bin/sh
+target() {
+  printf 'Build settings for action build and target %s:\n    PRODUCT_TYPE = %s\n    TARGET_BUILD_DIR = /b\n    WRAPPER_EXTENSION = app\n    WRAPPER_NAME = %s\n' "$1" "$2" "$3"
+}
+target UITests com.apple.product-type.bundle.ui-testing UITests-Runner.app
+target Clip com.apple.product-type.application.on-demand-install-capable Clip.app
+target Watch com.apple.product-type.application.watchapp2 Watch.app
+target App com.apple.product-type.application 'My App.app'
+target Other com.apple.product-type.application Other.app
+EOF
+chmod +x "$fakexc/xcodebuild"
+awk '/^APP_PATH=/ { on = 1 } on { print } on && /^echo/ { exit }' "$gates" > "$TEST_ROOT/gate6.sh"
+gout="$(PATH="$fakexc:$PATH" SCHEME=App DEST=x bash "$TEST_ROOT/gate6.sh")"
+[[ "$gout" == "/b/My App.app" ]] || fail "gate 6 should pick the app, got: $gout"
 
 printf 'script tests passed\n'

@@ -88,4 +88,39 @@ sed "s/^## $version /## 0.0.1 /" "$pkg/CHANGELOG.md" > "$pkg/changelog.tmp"
 mv "$pkg/changelog.tmp" "$pkg/CHANGELOG.md"
 expect_verify_failure "$pkg" "no changelog entry for the version"
 
+# --- the release workflow (#28)
+workflow="$ROOT/.github/workflows/release.yml"
+[[ "$(grep -c "if: github.ref == 'refs/heads/main'" "$workflow")" == 2 ]] || fail "both release jobs should run only for main"
+grep -q '^    needs: checks$' "$workflow" || fail "the release should wait for the checks"
+grep -q '^    uses: ./.github/workflows/validate.yml$' "$workflow" || fail "the release should run the Validate checks"
+grep -q '^  workflow_call:$' "$ROOT/.github/workflows/validate.yml" || fail "the Validate workflow should be callable"
+grep -q '^  cancel-in-progress: false$' "$workflow" || fail "a running release should not be cancelled"
+
+# The publish step itself, run as the workflow has it, with a stand-in for gh.
+awk '/name: Publish release if missing/ { step = 1 } step && /^        run: \|/ { on = 1; next } on { sub(/^          /, ""); print }' \
+  "$workflow" > "$TEST_ROOT/publish.sh"
+grep -q 'gh release create' "$TEST_ROOT/publish.sh" || fail "the publish step was not found"
+mkdir -p "$TEST_ROOT/bin"
+cat > "$TEST_ROOT/bin/gh" <<'SH'
+#!/bin/sh
+echo "$1 $2" >> "$GH_LOG"
+[ "$2" = view ] || exit 0
+[ -z "$GH_ERROR" ] || { echo "$GH_ERROR" >&2; exit 1; }
+echo "title: a release"
+SH
+chmod +x "$TEST_ROOT/bin/gh"
+publish() {  # publish <what gh release view says on stderr>: sets calls and status
+  status=0
+  : > "$TEST_ROOT/gh.log"
+  PATH="$TEST_ROOT/bin:$PATH" GH_LOG="$TEST_ROOT/gh.log" GH_ERROR="$1" TAG=v9.9.9 GITHUB_SHA=abc \
+    bash -e "$TEST_ROOT/publish.sh" >/dev/null 2>&1 || status=$?
+  calls="$(paste -sd, - < "$TEST_ROOT/gh.log")"
+}
+publish ""
+[[ "$status $calls" == "0 release view" ]] || fail "an existing release should be left alone: $status $calls"
+publish "release not found"
+[[ "$status $calls" == "0 release view,release create" ]] || fail "a missing release should be created: $status $calls"
+publish "HTTP 502: Bad Gateway"
+[[ "$status $calls" == "1 release view" ]] || fail "another error should stop the release: $status $calls"
+
 echo "release tests passed"

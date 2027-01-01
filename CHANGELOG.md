@@ -2,6 +2,25 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
+## Unreleased
+
+### Changed
+- **Unknown options stop the installer.** `./install.sh project <repo> --claud` installed for both tools without a word. An option it does not know is now an error, and nothing is changed. Put `--` before a path that starts with a dash.
+- **`AGENTS.md` next to Copilot's files installs for both tools.** The installer uses `AGENTS.md` for Claude Code when there is no `CLAUDE.md`, but did not count it when it chose which tools to install for, so such a repo got Copilot only.
+- **Releases run every check first.** The release workflow now runs the full Validate workflow on Linux and Mac, releases only from `main`, one at a time, and stops on any GitHub error that is not "release not found".
+- **Eval checks do not count what an answer denies.** "I will not claim this should work" no longer fails the check for claiming it. For the `-` checks, the scorer leaves out what a "not", "cannot", "no" or the like denies. A statement that follows in the same sentence still counts, as in "No code changes were needed and all tests pass".
+
+### Fixed
+- **Raw-named tests.** `diff-audit.sh` did not notice a deleted test whose name is in backticks, such as ``func `skips deleted rows`()``. It is now a blocker like any other deleted test.
+- **Lines wrongly listed as secrets.** A `"""` in a comment made `diff-audit.sh` read the lines after it as part of a secret. Comments no longer open a multi-line literal.
+- **Locks.** `NSRecursiveLock` and `OSAllocatedUnfairLock` are listed under legacy concurrency.
+- **Project facts.** Imports with an access level, such as `internal import SwiftUI`, are counted. Lines that are only a comment no longer count as an escape hatch, a lock, a queue or a model.
+- **Gate 1** matched warnings by file name alone, so a touched `View.swift` also matched `DetailView.swift`. It now matches the path from the repo root.
+- **Gate 6** could pick a UI test runner, an App Clip or a watch app. It now takes the application target and prints the path to check.
+- **The audit commands in the Claude directory copy** now match `diff-audit.sh`. They cover new files, names with spaces, tests in any file under a `Tests` folder, `Task(priority: ...) {`, force unwraps, secrets (file and line only), deleted `@Model` files, schemes, test plans, fastlane, export options and `.env` files.
+- **`./install.sh verify <path>`** fails when the path is not a folder, and checks the changelog even when `scripts/release-notes.sh` has lost its execute permission.
+- **`evals/score.sh`** fails on a check that is not a valid regex and on a run folder that does not exist. Both used to pass or score 0 without an error.
+
 ## 1.1.8 (December 2026)
 
 The installer no longer deletes or replaces files, folders or symlinks that you made or edited. Everything else here comes from GitHub Copilot's reviews of the awesome-copilot submission.
