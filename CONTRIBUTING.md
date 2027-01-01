@@ -9,6 +9,7 @@ Contributions that make the process clearer, the checks more accurate, or the in
 - This is a process skill. Swift, SwiftUI and SwiftData knowledge belongs in a domain skill such as [iOS Swift Master](https://github.com/sahinraj/ios-swift-master-copilot).
 - `claude-plugin/` is the copy submitted to the Claude plugin directory, which takes only Markdown, text, JSON and images. It is built from the main files, so never edit it by hand. After any change to `skills/`, `.claude-plugin/plugin.json` or `LICENSE`, run `bash scripts/build-claude-plugin.sh` and commit the result. The directory-only files, the README and the Markdown versions of the two helper scripts, are in `scripts/claude-plugin/`. If you change what a helper script checks, update its Markdown version there too.
 - Helper scripts must stay read-only and must run with the bash 3.2 and BSD tools that ship with macOS. No GNU-only flags.
+- `install.sh` must never delete or replace something the user made or edited without a backup. It treats a file as its own only if it matches the package, is recorded in a `.ios-playbook-managed` file it wrote, or is listed in `scripts/legacy-files.txt`, the checksums of what versions up to 1.1.7 installed. That list is finished: new versions record what they install. Add a case to `tests/keep_files_test.sh` for any change to what the installer removes or replaces. It must run with the same bash 3.2 and BSD tools.
 
 ## Before opening a pull request
 
@@ -19,6 +20,7 @@ Run the checks:
 bash scripts/build-claude-plugin.sh --check
 bash tests/scripts_test.sh
 bash tests/install_test.sh
+bash tests/keep_files_test.sh
 bash tests/bootstrap_test.sh
 bash tests/evals_test.sh
 bash tests/release_test.sh

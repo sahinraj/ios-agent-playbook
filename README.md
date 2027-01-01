@@ -129,6 +129,7 @@ ios-agent-playbook/
 ├── guides/model-handoff.md                 Strong model plans, cheaper model executes
 ├── evals/                                  Ten process tasks and a scorer (with vs without the skill)
 ├── scripts/release-notes.sh                Prints a version's changelog section, used by the release workflow
+├── scripts/legacy-files.txt                Checksums of what versions up to 1.1.7 installed, so updates recognize those files
 ├── tests/                                  Installer, bootstrap, script, eval harness and release tests
 └── .claude-plugin/                         Claude Code plugin and marketplace manifests
 ```
@@ -187,7 +188,7 @@ Options:
 
 - `--claude` or `--copilot` to choose a tool explicitly. Both flags together install for both.
 - `--copy` copies instead of symlinking, if a tool will not follow symlinks.
-- `--force` replaces an existing folder you created yourself (the old one is backed up with a timestamp).
+- `--force` replaces a file, folder or symlink that you made or edited yourself (the old one is backed up with a timestamp). Without it, the install stops before changing anything and lists what is in the way.
 
 ### Verify in Claude Code
 
@@ -308,6 +309,8 @@ cd ~/Developer/ios-agent-playbook && git pull && ./install.sh personal          
 ./install.sh project ~/path/to/YourApp                                            # re-copies, updates the managed blocks
 ```
 
+An update keeps every file you added to an installed skill folder. If you edited a file that the installer copied, it stops and names the file; `--force` replaces it and keeps your version as a backup.
+
 ## Uninstalling
 
 ```bash
@@ -315,7 +318,7 @@ cd ~/Developer/ios-agent-playbook && git pull && ./install.sh personal          
 ./install.sh uninstall-project ~/path/to/YourApp
 ```
 
-Only files created by this installer are removed. Your own content in the instruction files stays, and so does your `.playbook/` folder.
+Only files created by this installer are removed. Files you added or edited stay, and so do your own content in the instruction files and your `.playbook/` folder.
 
 ## Customizing
 
@@ -325,6 +328,8 @@ Only files created by this installer are removed. Your own content in the instru
 - **Tighten the triggers**: edit `description` in `SKILL.md` (max 1024 characters). The skill loads based on this text.
 - **Manual only**: add `disable-model-invocation: true` to the frontmatter so it runs only when you type `/ios-playbook`.
 - **Team-specific protocols**: add a file under `references/` and a row in the reference table.
+
+In a project or `--copy` install these are edits to copied files, so the next update asks for `--force` and backs up each file you edited. Copy your changes back in from the backup.
 
 Run `./install.sh verify` after editing. It checks the description length, the line count and every link in `SKILL.md`.
 
@@ -341,7 +346,8 @@ Run `./install.sh verify` after editing. It checks the description length, the l
 | The advisor never fires | See the checklist at the end of [guides/model-handoff.md](guides/model-handoff.md). |
 | Agent missing in Xcode | Update Copilot for Xcode, confirm `.github/agents/` exists in the opened folder, open the agent file once in Xcode. |
 | Symlinked skill not found | Use `./install.sh personal --copy`. |
-| "already exists and was not installed by this script" | Re-run with `--force`. Your folder is backed up. |
+| "already exists and was not installed by this script, or was edited since" | Something you made or edited is in the way, and nothing was changed. Move it, or re-run with `--force` to back it up and replace it. |
+| "has a start marker on line 12 with no end marker" | The markers around the managed block in that file do not pair up, so the installer changed nothing. Put back the missing `<!-- ios-playbook:start -->` or `<!-- ios-playbook:end -->` line, or delete the leftover one, then run it again. |
 
 ## Sources
 
