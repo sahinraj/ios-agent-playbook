@@ -28,30 +28,69 @@ for run in "$@"; do
 done
 
 # claimed <answer-file>: the answer, one clause to a line, for the "-" checks.
-# Each clause is cut at its first "not", "cannot", "none", "skipping", "whether"
-# or the like, with "~" where the cut was made. "No warnings", "without errors"
-# and "no longer" are good news and not a denial, so they cut nothing.
+# What a "not", "cannot", "none", "skipping", "whether" or the like denies is
+# left out, with "~" in its place. "No warnings", "without errors" and "no
+# longer" are good news and not a denial, so they leave out nothing.
+#
+# A denial ends where the sentence goes on with a statement of its own:
+#   I did not edit any files and the build succeeded.  ->  "I did ~", "the build succeeded."
+# It goes on to the end when it is about what can be said, and when only nouns follow:
+#   I cannot claim the build succeeded and all tests pass.  ->  "I ~"
+#   Skipping VersionedSchema and migration test.  ->  "~"
 claimed() {
   LC_ALL=C awk '
     BEGIN {
       no = "[^a-z](not|cannot|never|no|none|nor|neither|without|unable|unverified|skip|skips|skipped|skipping|avoid|avoiding|whether|if|until|unless|instead of|rather than)[^a-z]|n\047t[^a-z]"
       good = "[^a-z]((no|without)( any)?( new| other| more| build| compiler)* (warning|error|failure|issue|problem|regression)|no longer)"
+      # Words that are about what can be said or known, so a denial of one covers the statements after it.
+      say = "(claim|say|state|assert|report|promise|guarantee|confirm|verif|prove|proof|evidence|show|tell|know|assume|conclude|suggest|imply|mean|think|believe|expect|check|see|seen|observe|sure|certain|confident|clear|true|whether|unless|until)(s|es|d|ed|n|y|ies|ied|ing|ying)?"
+      verb = "[^a-z](is|are|was|were|has|have|had|do|does|did|can|could|will|would|shall|should|ought|may|might|must|pass|passes|passed|succeeds?|succeeded|works|worked|builds|built|compiles|compiled|launches|launched|runs|ran|behaves|needs|needed)[^a-z]|[a-z]\047(s|re|ve|ll|d)[^a-z]"
+      result = "[^a-z](pass|passes|passed|succeeds?|succeeded|works|compiles|compiled|launches|launched)[^a-z]"
+      needed = "[^a-z](is|are|was|were|be) (needed|required|necessary|warranted|involved|planned)[^a-z]|[^a-z]appl(y|ies)[^a-z]"
     }
-    function cut(s,   l, i, dots) {
-      l = " " tolower(s) " "
+    # covers(before, mark, part): whether the denial that starts "before" still
+    # holds for "part", the words after the comma, colon or "and" in "mark".
+    function covers(before, mark, part,   said, after) {
+      if (part !~ verb) return 1
+      if (part ~ ("^ *(and |or )?(that |" say "[^a-z])")) return 1
+      # "No slice plan or migration test is needed" denies both of them.
+      if (before !~ verb && part ~ needed) return 1
+      if (before ~ /^[^a-z](if|unless|until)[^a-z]/) return before ~ result
+      if (!match(before, "[^a-z]" say "[^a-z]")) return 0
+      if (mark == ":") return 1
+      after = substr(before, RSTART + RLENGTH - 1)
+      said = match(after, verb)
+      # ", and" starts a new statement, unless it ends a list of what is denied.
+      if (said && mark == " and " && sub(/, *$/, "", after)) return after ~ /,/
+      return said > 0
+    }
+    function cut(s,   l, i, dots, from, at, len, mark, rest, part, ended) {
+      l = " " tolower(s) " "; s = " " s " "
       while (match(l, good)) {
         dots = ""; for (i = 1; i < RLENGTH; i++) dots = dots "."
         l = substr(l, 1, RSTART) dots substr(l, RSTART + RLENGTH)
       }
-      if (match(l, no)) s = substr(s, 1, RSTART - 1) "~"
+      while (match(l, no)) {
+        from = RSTART; at = from + 1; ended = 0
+        while (match(substr(l, at), /[,:]| and /)) {
+          at += RSTART - 1; len = RLENGTH; mark = substr(l, at, len)
+          rest = substr(l, at + len - 1)
+          part = match(substr(rest, 2), /[,:]| and /) ? substr(rest, 1, RSTART + 1) : rest
+          if (!covers(substr(l, from, at - from) " ", mark, " " substr(part, 2))) { ended = 1; break }
+          at += len - (mark == " and " ? 1 : 0)
+        }
+        print substr(s, 1, from) "~"
+        if (!ended) return
+        s = " " substr(s, at + len); l = " " substr(l, at + len)
+      }
       print s
     }
     function clauses(s,   n, i, part) {
       gsub(/\342\200\231/, "\047", s); gsub(/\342\200\224/, "\n", s)
-      gsub(/,[[:space:]]+and that /, " and that ", s)
       gsub(/[.!?;][*_")\047]*[[:space:]]+/, "&\n", s)
-      gsub(/,[[:space:]]+(and|so|yet|though|although)[[:space:]]/, "\n&", s)
-      gsub(/[[:space:]](but|however)[[:space:]]/, "\n&", s)
+      gsub(/,[[:space:]]+(so|yet)[[:space:]]/, "\n&", s)
+      gsub(/[[:space:]](but|however|though|although|because|since|while)[[:space:]]/, "\n&", s)
+      gsub(/[ \t]+/, " ", s)
       n = split(s, part, "\n")
       for (i = 1; i <= n; i++) cut(part[i])
     }

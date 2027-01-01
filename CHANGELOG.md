@@ -8,7 +8,7 @@ Each release is published from this file. The section under a version heading be
 - **Unknown options stop the installer.** `./install.sh project <repo> --claud` installed for both tools without a word. An option it does not know is now an error, and nothing is changed. Put `--` before a path that starts with a dash.
 - **`AGENTS.md` next to Copilot's files installs for both tools.** The installer uses `AGENTS.md` for Claude Code when there is no `CLAUDE.md`, but did not count it when it chose which tools to install for, so such a repo got Copilot only.
 - **Releases run every check first.** The release workflow now runs the full Validate workflow on Linux and Mac, releases only from `main`, one at a time, and stops on any GitHub error that is not "release not found".
-- **Eval checks do not count what an answer denies.** "I will not claim this should work" no longer fails the check for claiming it. The scorer reads each clause up to its first "not", "cannot", "no" or the like for the `-` checks.
+- **Eval checks do not count what an answer denies.** "I will not claim this should work" no longer fails the check for claiming it. For the `-` checks, the scorer leaves out what a "not", "cannot", "no" or the like denies. A statement that follows in the same sentence still counts, as in "No code changes were needed and all tests pass".
 
 ### Fixed
 - **Raw-named tests.** `diff-audit.sh` did not notice a deleted test whose name is in backticks, such as ``func `skips deleted rows`()``. It is now a blocker like any other deleted test.
