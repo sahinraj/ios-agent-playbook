@@ -2,7 +2,7 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
-## Unreleased
+## 1.1.9 (December 2026)
 
 ### Changed
 - **Unknown options stop the installer.** `./install.sh project <repo> --claud` installed for both tools without a word. An option it does not know is now an error, and nothing is changed. Put `--` before a path that starts with a dash.
