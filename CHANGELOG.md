@@ -2,7 +2,7 @@
 
 Each release is published from this file. The section under a version heading becomes that release's notes on GitHub.
 
-## Unreleased
+## 1.1.8 (December 2026)
 
 The installer no longer deletes or replaces files, folders or symlinks that you made or edited. Everything else here comes from GitHub Copilot's reviews of the awesome-copilot submission.
 
