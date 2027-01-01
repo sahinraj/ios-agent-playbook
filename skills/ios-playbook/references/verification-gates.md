@@ -70,7 +70,9 @@ grep -aE "(error|warning):" "$LOG_DIR/build.log" | sort -u | head -n 40
 Pass means exit 0 and no new warnings in files you touched:
 
 ```bash
-{ git -c core.quotePath=false diff --name-only HEAD; git -c core.quotePath=false ls-files -o --exclude-standard; } | sed 's|.*/||' | sort -u > "$LOG_DIR/touched.txt"
+# Each name becomes "/path/from/the/repo/root.swift:", so View.swift does not match DetailView.swift.
+{ git -c core.quotePath=false diff --name-only HEAD; git -c core.quotePath=false ls-files -o --exclude-standard --full-name "$(git rev-parse --show-toplevel)"; } \
+  | sed 's|^|/|; s|$|:|' | sort -u > "$LOG_DIR/touched.txt"
 grep -a "warning:" "$LOG_DIR/build.log" | grep -aF -f "$LOG_DIR/touched.txt" | sort -u
 ```
 
@@ -151,14 +153,18 @@ Build, install and launch in the simulator, then walk the path you changed.
 
 ```bash
 xcrun simctl boot "$SIM_UDID" 2>/dev/null || true   # already booted is fine
-# A scheme can build several targets. Take the one whose product is an .app.
+# A scheme can build several targets. Take the one whose product is an application,
+# not a UI test runner, an App Clip or an extension, which can also be an .app.
 APP_PATH="$(xcodebuild -scheme "$SCHEME" -destination "$DEST" -showBuildSettings 2>/dev/null \
-  | awk -F' = ' '/^Build settings for /{d=w=e=""} / TARGET_BUILD_DIR =/{d=$2} / WRAPPER_NAME =/{w=$2}
-      / WRAPPER_EXTENSION =/{e=$2} !p && e=="app" && d!="" && w!=""{print d "/" w; p=1}')"
+  | awk -F' = ' '/^Build settings for /{d=w=t=""} / TARGET_BUILD_DIR =/{d=$2} / WRAPPER_NAME =/{w=$2}
+      / PRODUCT_TYPE =/{t=$2} !p && t=="com.apple.product-type.application" && d!="" && w!=""{print d "/" w; p=1}')"
+echo "$APP_PATH"                                         # check that this is the app you changed
 xcrun simctl install "$SIM_UDID" "$APP_PATH"
 xcrun simctl launch "$SIM_UDID" com.example.app          # the bundle identifier
 xcrun simctl io "$SIM_UDID" screenshot "$LOG_DIR/after.png"
 ```
+
+When the scheme builds more than one app, such as an iPhone app and its watch app, the first one listed may not be yours. List the targets with `xcodebuild -scheme "$SCHEME" -destination "$DEST" -showBuildSettings | grep '^Build settings for'`, and set `APP_PATH` by hand if the printed path is wrong.
 
 Use the UDID, not `booted`. With more than one simulator running, `booted` can pick a different one from the device you built for, and the screenshot is then evidence about the wrong device.
 

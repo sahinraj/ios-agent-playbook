@@ -9,11 +9,24 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# One release at a time, so two pushes cannot both try to create the same tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
+  # A manual run can be started from any branch, and only main may be released.
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/validate.yml
   release:
+    if: github.ref == 'refs/heads/main'
+    needs: checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,8 +52,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          # Only "release not found" means the release is missing. Any other error, such as a
+          # network or sign-in failure, stops here, so it cannot lead to a second release.
+          if error="$(gh release view "$TAG" 2>&1 >/dev/null)"; then
             echo "$TAG already exists"
+          elif [[ "$error" != *"release not found"* ]]; then
+            echo "Could not check whether $TAG exists: $error" >&2
+            exit 1
           else
             gh release create "$TAG" "dist/ios-agent-playbook-$TAG.zip" \
               --target "$GITHUB_SHA" \

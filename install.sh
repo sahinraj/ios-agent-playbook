@@ -60,6 +60,7 @@ Usage:
                       .github/instructions/$INSTRUCTIONS_FILE
                       .github/copilot-instructions.md (managed block)
       With neither flag, installs for each tool the repo already uses, or for both.
+      AGENTS.md next to Copilot's files counts as using both.
       Required for Copilot for Xcode, which reads the agent from the repo.
 
   Without --force, an install stops before changing anything if something you made or edited is in
@@ -124,8 +125,9 @@ check_versions() {
     grep -q "^Version $VERSION," "$f" || fail "README.md does not say 'Version $VERSION,'"
   fi
   f="$SCRIPT_DIR/CHANGELOG.md"
-  if [[ -f "$f" && -x "$SCRIPT_DIR/scripts/release-notes.sh" ]]; then
-    "$SCRIPT_DIR/scripts/release-notes.sh" "$VERSION" "$f" >/dev/null 2>&1 \
+  # Run with bash, so a copy that lost its execute permission is still checked.
+  if [[ -f "$f" && -f "$SCRIPT_DIR/scripts/release-notes.sh" ]]; then
+    bash "$SCRIPT_DIR/scripts/release-notes.sh" "$VERSION" "$f" >/dev/null 2>&1 \
       || fail "CHANGELOG.md has no entry for $VERSION"
   fi
   ok "Version $VERSION matches the plugin manifest, README and changelog"
@@ -324,7 +326,7 @@ preflight() {
   done
   [[ "$found" == 1 ]] || return 0
   if [[ -n "${IOS_PLAYBOOK_BOOTSTRAP:-}" ]]; then
-    warn "With the one-line install, that is: curl -fsSL $IOS_PLAYBOOK_BOOTSTRAP | bash -s --$RUN_ARGS --force"
+    warn "With the one-line install, that is: curl -fsSL $IOS_PLAYBOOK_BOOTSTRAP | bash -s --$FORCE_ARGS"
   fi
   fail "Nothing was changed. Re-run with --force to back up what is listed above and replace it."
 }
@@ -627,6 +629,9 @@ resolve_targets() {
     if [[ -d "$repo/.claude" || -f "$repo/CLAUDE.md" ]]; then WANT_CLAUDE=1; fi
     if [[ -f "$repo/.github/copilot-instructions.md" || -d "$repo/.github/skills" \
           || -d "$repo/.github/agents" || -d "$repo/.github/instructions" ]]; then WANT_COPILOT=1; fi
+    # AGENTS.md holds Claude Code's instructions when there is no CLAUDE.md, so beside Copilot's
+    # files it means both tools. Alone it does not say which tool is used, so that installs for both.
+    if [[ "$WANT_COPILOT" == 1 && -f "$repo/AGENTS.md" ]]; then WANT_CLAUDE=1; fi
   fi
   if [[ "$WANT_CLAUDE" == 0 && "$WANT_COPILOT" == 0 ]]; then
     WANT_CLAUDE=1
@@ -748,6 +753,7 @@ uninstall_project() {
 
 verify() {
   local repo="${1:-}" refs p
+  [[ -z "$repo" || -d "$repo" ]] || fail "Not a directory: $repo"
   echo "ios-playbook $VERSION"
   check_sources
   ok "Package is valid (name matches folder, all files present)"
@@ -774,16 +780,28 @@ verify() {
   fi
 }
 
-RUN_ARGS="$([[ $# -eq 0 ]] || printf ' %q' "$@")"
 cmd="${1:-help}"
 shift || true
+# The same command with --force, for the one-line install's advice. --force comes first, because
+# after a "--" it would be read as a path.
+FORCE_ARGS="$(printf ' %q' "$cmd" --force "$@")"
 ARGS=()
+OPTIONS_END=0
 for arg in "$@"; do
+  if [[ "$OPTIONS_END" == 1 ]]; then
+    # "./" in front, so that cd and the other tools do not read the path as an option.
+    case "$arg" in -*) arg="./$arg" ;; esac
+    ARGS+=("$arg")
+    continue
+  fi
   case "$arg" in
+    --) OPTIONS_END=1 ;;
+    -h|--help) usage; exit 0 ;;
     --copy) COPY_MODE=1 ;;
     --claude) WANT_CLAUDE=1 ;;
     --copilot) WANT_COPILOT=1 ;;
     --force) FORCE=1 ;;
+    -*) fail "Unknown option: $arg. Run ./install.sh help for usage, or put -- before a path that starts with a dash." ;;
     *) ARGS+=("$arg") ;;
   esac
 done

@@ -96,9 +96,12 @@ show_paths() {
 # grep_list <list file> <extended regex>: file<\001>line:text for every match.
 # grep --null ends each file name with a NUL, which becomes \001 here, so a
 # path that holds ":" is still split from its line number in the right place.
+# A line that is only a "//" comment is left out: text that mentions a pattern
+# is not a use of it.
 grep_list() {
   [ -s "$1" ] || return 0
-  tr '\n' '\0' < "$1" | xargs -0 grep --null -nE -- "$2" /dev/null 2>/dev/null | tr '\0' '\001'
+  tr '\n' '\0' < "$1" | xargs -0 grep --null -nE -- "$2" /dev/null 2>/dev/null | tr '\0' '\001' \
+    | grep -avE "^[^${SOH}]*${SOH}[0-9]+:[[:space:]]*//"
 }
 
 # grep_files <list file> <extended regex>: names of matching files.
@@ -335,8 +338,11 @@ echo
 if [ "$swift_total" -gt 0 ]; then
   echo "| Imports | Files |"
   echo "|---|---|"
+  # Attributes and an access level can come before import, in any order:
+  # "@testable import", "internal import", "@preconcurrency private import".
+  import_re='^[[:space:]]*((@[A-Za-z_]+([(][^)]*[)])?|public|package|internal|fileprivate|private)[[:space:]]+)*import[[:space:]]+'
   for fw in SwiftUI UIKit AppKit SwiftData CoreData CloudKit Combine Observation Testing XCTest; do
-    n="$(grep_files "$TMP/swift.txt" "^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]+$fw([[:space:]]|\$)" | wc -l | tr -d ' ')"
+    n="$(grep_files "$TMP/swift.txt" "$import_re$fw([[:space:]]|\$)" | wc -l | tr -d ' ')"
     if [ "$n" -gt 0 ]; then
       printf '| `%s` | %s |\n' "$fw" "$n"
     fi
@@ -404,8 +410,9 @@ if [ "$swift_total" -gt 0 ]; then
   echo "|---|---|---|"
   conc_row() {  # conc_row <label> <regex>
     local occ files
-    occ="$(grep_list "$TMP/swift.txt" "$2" | wc -l | tr -d ' ')"
-    files="$(grep_files "$TMP/swift.txt" "$2" | wc -l | tr -d ' ')"
+    grep_list "$TMP/swift.txt" "$2" > "$TMP/conc.txt"
+    occ="$(count_lines "$TMP/conc.txt")"
+    files="$(cut -d "$SOH" -f 1 "$TMP/conc.txt" | sort -u | wc -l | tr -d ' ')"
     printf '| %s | %s | %s |\n' "$1" "$occ" "$files"
   }
   conc_row '`@unchecked Sendable`' '@unchecked[[:space:]]+Sendable'

@@ -585,7 +585,7 @@ force_hint() {
   printf 'mine\n' > "$PG/$S/SKILL.md"
   export IOS_PLAYBOOK_BOOTSTRAP="https://example.com/install.sh"
   refuses project "$P" --copilot
-  says "curl -fsSL https://example.com/install.sh | bash -s -- project $(printf %q "$P") --copilot --force"
+  says "curl -fsSL https://example.com/install.sh | bash -s -- project --force $(printf %q "$P") --copilot"
 }
 check "the one-line install says how to add --force" force_hint
 

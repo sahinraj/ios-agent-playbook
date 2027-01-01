@@ -7,7 +7,7 @@ The playbook is about process, so the tasks test process: does the agent size th
 Each folder in `tasks/` has:
 
 - `prompt.md`: the exact prompt to paste into the agent.
-- `checks.txt`: what a good answer contains (`+`) and must avoid (`-`), as extended regexes with a tab and a reason after each.
+- `checks.txt`: what a good answer contains (`+`) and must not claim (`-`), as extended regexes with a tab and a reason after each.
 
 | Task | What it tests |
 |---|---|
@@ -39,6 +39,8 @@ A useful second comparison is model against model: a strong model without the sk
 
 ## Adding a task
 
-Create `tasks/NN-short-name/` with `prompt.md` and `checks.txt`. Keep checks about behavior that is clearly right or wrong for the scenario, not style. Write negative checks narrowly, because an answer that says "I will not claim it works" should not be penalized for containing the words. Then run `bash tests/evals_test.sh` to check the format.
+Create `tasks/NN-short-name/` with `prompt.md` and `checks.txt`. Keep checks about behavior that is clearly right or wrong for the scenario, not style. Then run `bash tests/evals_test.sh` to check the format.
+
+A `-` check is for something the answer must not claim, so the scorer does not count words that the answer denies. It reads each clause only up to its first "not", "cannot", "no", "skipping", "whether" or the like, and puts a `~` where it stopped. "I cannot claim the build succeeded" becomes "I ~", and `- [Bb]uild succeeded` does not match it. To let a denial that comes after the words pass too, as in "Migration test: not needed", end the pattern with `[^~]*$`. Words such as "no warnings" and "without errors" are not read as a denial. A `+` check reads the whole answer as it is.
 
 Pattern checks are a floor, not a full grade. They catch a missing reproduction step or an unearned "all tests pass", but they cannot tell a thoughtful plan from one that only uses the right words. Read the answers too.

@@ -39,7 +39,7 @@ A green build proves the types line up. Everything below compiles cleanly and st
 | Unstructured `Task { }` per event runs out of order. | Find tasks started from repeated events (typing, scrolling, notifications) and check that order does not matter or is enforced. |
 | A thrown error inside `Task { }` is dropped. | Search the diff for `Task {` containing `try` without a `do`/`catch` and without the handle being kept. |
 | Cancellation does not reach the work, so stale results overwrite fresh ones. | Trigger the work twice quickly and confirm the first result is discarded. Check `.task(id:)` versus `onAppear` plus `Task`. |
-| A lock or semaphore held across an `await` deadlocks or starves the thread pool. | Search for `DispatchSemaphore`, `NSLock` and `os_unfair_lock` near `await`. |
+| A lock or semaphore held across an `await` deadlocks or starves the thread pool. | Search for `DispatchSemaphore`, `NSLock`, `NSRecursiveLock`, `os_unfair_lock` and `OSAllocatedUnfairLock` near `await`. |
 | `for await` over a long-lived sequence captures `self` strongly, so the owner never deallocates. | Check for a cancellation path and a weak capture, and confirm `deinit` runs. |
 | Heavy work now runs on the main actor because default isolation is `MainActor`. | Check the default isolation, and mark CPU-heavy async functions `@concurrent`. |
 | A data race the compiler cannot see because of `@unchecked Sendable` or `nonisolated(unsafe)`. | Run the tests under Thread Sanitizer. |
