@@ -20,6 +20,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The installer runs on Macs with the bash that ships there, so test it with that one.
+      - name: Check that this is the bash that ships with macOS
+        if: runner.os == 'macOS'
+        run: bash --version | grep -F "version 3.2"
       - name: Check shell syntax
         run: bash -n install.sh docs/install.sh evals/score.sh scripts/*.sh tests/*.sh skills/ios-playbook/scripts/*.sh
       - name: Lint shell scripts
@@ -33,6 +37,8 @@ jobs:
         run: bash tests/scripts_test.sh
       - name: Test install and uninstall
         run: bash tests/install_test.sh
+      - name: Test that the installer keeps your files
+        run: bash tests/keep_files_test.sh
       - name: Test one-line bootstrap
         run: bash tests/bootstrap_test.sh
       - name: Test eval harness
