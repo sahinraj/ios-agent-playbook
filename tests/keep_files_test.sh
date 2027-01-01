@@ -280,6 +280,103 @@ same_second() {
 }
 check "--force twice in the same second keeps both backups" same_second
 
+# --- Something of yours where a record, a file or a folder has to go
+
+M=".ios-playbook-managed"
+
+foreign_records() {
+  local where before
+  printf 'my notes\n' > "$MINE/notes"
+  for where in "$PG/$M" "$PC/$M"; do
+    rm -rf "$P"; mkdir -p "$(dirname "$where")"
+    ln -s "$MINE/notes" "$where"
+    before="$(snapshot "$P")"
+    refuses project "$P" --claude --copilot
+    says "$where (a symlink to $MINE/notes)"
+    unchanged "$P" "$before"
+    works uninstall-project "$P"
+    unchanged "$P" "$before"
+    both project "$P" --force
+    [[ -f "$where" && ! -L "$where" ]] || die "$where is not a new record"
+    links_to "$(echo "$where".backup-*)" "$MINE/notes"
+    [[ "$(cat "$MINE/notes")" == "my notes" ]] || die "the file behind the symlink changed"
+    both project "$P"
+    [[ "$(backups "$where")" == 1 ]] || die "a second install backed up our own record"
+  done
+  rm -rf "$P"; mkdir -p "$PG/$M"
+  printf 'my words\n' > "$PG/$M/mine.txt"
+  refuses project "$P" --copilot
+  works project "$P" --copilot --force
+  has "$(echo "$PG/$M".backup-*)/mine.txt" "my words"
+}
+check "a symlink or folder of yours where a project record goes is kept" foreign_records
+
+personal_record() {
+  mkdir -p "$HOME/.copilot"
+  printf 'my notes\n' > "$HOME/.copilot/$M"
+  local before; before="$(snapshot "$HOME")"
+  refuses personal --copy --copilot
+  says "$HOME/.copilot/$M already exists"
+  unchanged "$HOME" "$before"
+  works personal --copilot
+  works uninstall-personal
+  says "Skipped $HOME/.copilot/$M"
+  has "$HOME/.copilot/$M" "my notes"
+  works personal --copy --copilot --force
+  has "$(echo "$HOME/.copilot/$M".backup-*)" "my notes"
+}
+check "a file of yours where the personal record goes is kept" personal_record
+
+foreign_skill_record() {
+  printf 'my notes\n' > "$MINE/notes"
+  works project "$P" --claude
+  rm "$PC/$S/$M"
+  ln -s "$MINE/notes" "$PC/$S/$M"
+  local before; before="$(snapshot "$P")"
+  refuses project "$P" --claude
+  says "its $M is not one this script wrote"
+  unchanged "$P" "$before"
+  works project "$P" --claude --force
+  [[ "$(cat "$MINE/notes")" == "my notes" ]] || die "the file behind the symlink changed"
+  links_to "$(echo "$PC/$S".backup-*)/$M" "$MINE/notes"
+  same "$PC/$S/SKILL.md" "$ROOT/$S/SKILL.md"
+}
+check "a symlink of yours in place of a skill folder's record is not written through" foreign_skill_record
+
+folder_for_file() {
+  local file="$PC/$S/SKILL.md" before
+  works project "$P" --claude
+  rm "$file"
+  mkdir "$file"
+  before="$(snapshot "$P")"
+  refuses project "$P" --claude
+  says "$file already exists"
+  unchanged "$P" "$before"
+  printf 'my words\n' > "$file/mine.txt"
+  works project "$P" --claude --force
+  same "$file" "$ROOT/$S/SKILL.md"
+  has "$(echo "$file".backup-*)/mine.txt" "my words"
+}
+check "a folder where a skill file goes stops the install, or is backed up with --force" folder_for_file
+
+file_for_folder() {
+  mkdir -p "$PG"
+  printf 'my words\n' > "$PG/agents"
+  local before; before="$(snapshot "$P")"
+  refuses project "$P" --claude --copilot
+  says "$PG/agents is not a folder"
+  unchanged "$P" "$before"
+  refuses project "$P" --claude --copilot --force
+  unchanged "$P" "$before"
+  rm "$PG/agents"
+  mkdir "$P/CLAUDE.md"
+  before="$(snapshot "$P")"
+  refuses project "$P" --claude --copilot --force
+  says "$P/CLAUDE.md is not a file"
+  unchanged "$P" "$before"
+}
+check "a file where a folder goes, or the other way round, stops the install before it starts" file_for_folder
+
 # --- A Playbook that iOS Swift Master installed in the same places
 
 swift_master_links() {
@@ -301,13 +398,13 @@ check "Swift Master's links survive our uninstall, and an install replaces them"
 
 swift_master_copies() {
   local how
-  for how in "2.1.10" "2.1.9"; do
+  for how in "2.1.10 (Swift 6.4, iOS 27.1, Xcode 27.3)" "2.1.9 (Swift 6.4, iOS 27.1, Xcode 27.3)"; do
     rm -rf "$PG"
     mkdir -p "$PG/skills" "$PG/agents"
     cp -R "$ROOT/$S" "$PG/skills/"
     cp "$ROOT/agents/ios-playbook.agent.md" "$PG/agents/"
     printf '%s\n' "$how" > "$PG/$S/.ios-swift-master-managed"
-    if [[ "$how" == "2.1.10" ]]; then
+    if [[ "$how" == "2.1.10 "* ]]; then
       printf '%s SKILL.md\n' "$(cksum < "$PG/$S/SKILL.md")" >> "$PG/$S/.ios-swift-master-managed"
       printf '%s\n%s agents/ios-playbook.agent.md\n' "$how" "$(cksum < "$PG/agents/ios-playbook.agent.md")" > "$PG/.ios-swift-master-managed"
     fi

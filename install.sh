@@ -136,9 +136,21 @@ check_versions() {
 # sum_of <file>: "<cksum> <bytes>", ignoring carriage returns so a Windows checkout matches.
 sum_of() { LC_ALL=C tr -d '\r' < "$1" | cksum; }
 
+# is_record <marker file>: true if an install wrote it: a plain file with a version on line 1 and
+# only "<cksum> <bytes> <name>" lines after it. Anything else of that name is yours. iOS Swift
+# Master's records look the same, with its tool versions in brackets on line 1.
+is_record() {
+  [[ -f "$1" && ! -L "$1" ]] && LC_ALL=C awk '
+    { sub(/\r$/, "") }
+    NR == 1 && !/^[0-9]+\.[0-9]+\.[0-9]+( \(.*\))?$/ { bad = 1 }
+    NR > 1 && !/^[0-9]+ [0-9]+ ./ { bad = 1 }
+    END { exit (bad || NR == 0) }
+  ' "$1"
+}
+
 # recorded <marker file> <sum> <name>: true if an install wrote exactly this file.
 recorded() {
-  [[ -f "$1" ]] && grep -qxF -- "$2 $3" <<<"$(LC_ALL=C tr -d '\r' < "$1")"
+  is_record "$1" && grep -qxF -- "$2 $3" <<<"$(LC_ALL=C tr -d '\r' < "$1")"
 }
 
 # shipped_before <sum> <package path>: true if a version up to 1.1.7 shipped exactly this file.
@@ -158,15 +170,18 @@ record_file() { printf '%s/%s\n' "$(dirname "$(dirname "$1")")" "$MARKER"; }
 record_name() { printf '%s/%s\n' "$(basename "$(dirname "$1")")" "$(basename "$1")"; }
 
 # set_record <marker file> <name> [<sum>]: replaces the line for <name>, or drops it without <sum>.
+# A file or symlink of yours with that name is moved aside first. Only --force gets this far with one.
 set_record() {
   local file="$1" name="$2" sum="${3:-}" lines="" nl=$'\n'
-  if [[ -f "$file" ]]; then
+  if is_record "$file"; then
     lines="$(NAME="$name" awk '
       { sub(/\r$/, ""); n = $0; sub(/^[0-9]+ [0-9]+ /, "", n) }
       NR > 1 && n != ENVIRON["NAME"] { print }
     ' "$file")"
   elif [[ -z "$sum" ]]; then
     return 0
+  elif [[ -e "$file" || -L "$file" ]]; then
+    backup "$file"
   fi
   if [[ -n "$sum" ]]; then
     [[ -z "$lines" ]] || lines="$lines$nl"
@@ -236,14 +251,17 @@ folder_files() {
   (cd "$1" && find . \( -type f -o -type l \) ! -path "./$MARKER" ! -name .DS_Store | sed 's#^\./##' | LC_ALL=C sort)
 }
 
-is_managed_folder() { [[ -d "$1" && ! -L "$1" && -f "$1/$MARKER" ]]; }
+is_managed_folder() { [[ -d "$1" && ! -L "$1" ]] && is_record "$1/$MARKER"; }
 
 # in_the_way <package path> <destination> <link|copy>: prints whatever of yours an install would
-# have to replace, one path to a line. Nothing means it is safe to go ahead.
+# have to replace, one path to a line. Nothing means it is safe to go ahead. With "record" as the
+# package path, the destination is a marker file.
 in_the_way() {
   local src="$1" dest="$2" mode="$3" rel
   [[ -e "$dest" || -L "$dest" ]] || return 0
-  if [[ -L "$dest" ]]; then
+  if [[ "$src" == "record" ]]; then
+    is_record "$dest" || printf '%s\n' "$dest"
+  elif [[ -L "$dest" ]]; then
     is_our_link "$dest" "$src" || is_swift_master_link "$dest" "$src" || printf '%s\n' "$dest"
   elif [[ "$dest" -ef "$src" ]]; then
     return 0
@@ -252,6 +270,10 @@ in_the_way() {
     folder_files "$dest" | while IFS= read -r rel; do
       [[ "$mode" == "link" || -e "$src/$rel" ]] || continue
       is_our_text "$dest/$rel" "$src/$rel" "$dest/$MARKER" "$rel" || printf '%s\n' "$dest/$rel"
+    done
+    # A folder (or anything else that is not a file) where one of our files has to go.
+    [[ "$mode" == "link" ]] || folder_files "$src" | while IFS= read -r rel; do
+      [[ ! -e "$dest/$rel" || -L "$dest/$rel" || -f "$dest/$rel" ]] || printf '%s\n' "$dest/$rel"
     done
   else
     is_our_file "$dest" "$src" || printf '%s\n' "$dest"
@@ -262,8 +284,27 @@ in_the_way() {
 describe() {
   if [[ -L "$1" ]]; then printf '%s (a symlink to %s)\n' "$1" "$(readlink "$1")"
   elif is_swift_master_copy "$1"; then printf '%s (a copy from iOS Swift Master)\n' "$1"
+  elif [[ -d "$1" ]] && { [[ -e "$1/$MARKER" || -L "$1/$MARKER" ]]; } && ! is_record "$1/$MARKER"; then
+    printf '%s (its %s is not one this script wrote)\n' "$1" "$MARKER"
   else printf '%s\n' "$1"
   fi
+}
+
+# preflight_folders (<package path> <destination>)...: stops before anything is changed if a file, or
+# a symlink to nothing, is where a folder has to go. --force does not replace those.
+preflight_folders() {
+  local dir found=0 last=""
+  while [[ $# -gt 0 ]]; do
+    dir="$(dirname "$2")"
+    while [[ ! -e "$dir" && ! -L "$dir" ]]; do dir="$(dirname "$dir")"; done
+    if [[ ! -d "$dir" && "$dir" != "$last" ]]; then
+      warn "$dir is not a folder."
+      found=1
+      last="$dir"
+    fi
+    shift 2
+  done
+  [[ "$found" == 0 ]] || fail "Nothing was changed. Move what is listed above, then run this again."
 }
 
 # preflight <link|copy> (<package path> <destination>)...: stops before anything is changed if
@@ -271,6 +312,7 @@ describe() {
 preflight() {
   local mode="$1" path found=0
   shift
+  preflight_folders "$@"
   [[ "$FORCE" == 1 ]] && return 0
   while [[ $# -gt 0 ]]; do
     while IFS= read -r path; do
@@ -392,6 +434,13 @@ place() {
   fi
 }
 
+# remove_record <marker file>: removes it, unless it is something of yours with that name.
+remove_record() {
+  if is_record "$1"; then rm -f "${1:?}"
+  elif [[ -e "$1" || -L "$1" ]]; then warn "Skipped $(describe "$1"): not installed by this script"
+  fi
+}
+
 # remove_path <package path> <destination>: removes it only as far as this script put it there.
 remove_path() {
   local src="$1" dest="$2"
@@ -461,6 +510,17 @@ preflight_blocks() {
   local file found=0
   for file in "$@"; do check_block "$file" || found=1; done
   [[ "$found" == 0 ]] || fail "$BLOCK_HELP"
+}
+
+# preflight_block_files <file>...: the same, if something other than a file is in the place of one.
+preflight_block_files() {
+  local file found=0
+  for file in "$@"; do
+    [[ -f "$file" || ( ! -e "$file" && ! -L "$file" ) ]] && continue
+    warn "$(describe "$file") is not a file."
+    found=1
+  done
+  [[ "$found" == 0 ]] || fail "Nothing was changed. Move what is listed above, then run this again."
 }
 
 # block_text <file> <n>: the nth block, markers included.
@@ -595,6 +655,7 @@ install_personal() {
   if [[ "$WANT_COPILOT" == 1 ]]; then
     paths+=("$SRC_SKILL" "$HOME/.copilot/skills/$SKILL_NAME" "$SRC_AGENT" "$HOME/.copilot/agents/$AGENT_FILE")
   fi
+  if [[ "$WANT_COPILOT" == 1 && "$mode" == "copy" ]]; then paths+=(record "$HOME/.copilot/$MARKER"); fi
   preflight "$mode" "${paths[@]}"
   if [[ "$WANT_CLAUDE" == 1 ]]; then
     place "$SRC_SKILL" "$HOME/.claude/skills/$SKILL_NAME" "$mode"
@@ -630,13 +691,15 @@ install_project() {
   claude_file="$(claude_instruction_file "$repo")"
   if [[ "$WANT_CLAUDE" == 1 ]]; then
     block_files+=("$claude_file")
-    paths+=("$SRC_SKILL" "$repo/.claude/skills/$SKILL_NAME")
+    paths+=("$SRC_SKILL" "$repo/.claude/skills/$SKILL_NAME" record "$repo/.claude/$MARKER")
   fi
   if [[ "$WANT_COPILOT" == 1 ]]; then
     block_files+=("$repo/.github/copilot-instructions.md")
     paths+=("$SRC_SKILL" "$repo/.github/skills/$SKILL_NAME" "$SRC_AGENT" "$repo/.github/agents/$AGENT_FILE")
     paths+=("$SRC_INSTRUCTIONS" "$repo/.github/instructions/$INSTRUCTIONS_FILE")
+    paths+=(record "$repo/.github/$MARKER")
   fi
+  preflight_block_files "${block_files[@]}"
   preflight_blocks "${block_files[@]}"
   preflight copy "${paths[@]}"
   if [[ "$WANT_CLAUDE" == 1 ]]; then
@@ -662,7 +725,7 @@ uninstall_personal() {
   remove_path "$SRC_SKILL" "$HOME/.claude/skills/$SKILL_NAME"
   remove_path "$SRC_AGENT" "$HOME/.copilot/agents/$AGENT_FILE"   # before the skill, whose marker it may need
   remove_path "$SRC_SKILL" "$HOME/.copilot/skills/$SKILL_NAME"
-  rm -f "$HOME/.copilot/${MARKER:?}"   # last, because the steps above read it
+  remove_record "$HOME/.copilot/$MARKER"   # last, because the steps above read it
 }
 
 uninstall_project() {
@@ -678,7 +741,8 @@ uninstall_project() {
   remove_block "$repo/CLAUDE.md"
   remove_block "$repo/AGENTS.md"
   remove_block "$repo/.github/copilot-instructions.md"
-  rm -f "${repo:?}/.claude/${MARKER:?}" "${repo:?}/.github/${MARKER:?}"   # last, because the steps above read them
+  remove_record "$repo/.claude/$MARKER"   # last, because the steps above read them
+  remove_record "$repo/.github/$MARKER"
   info "The .playbook folder (repo map, risk map, plans) is yours and was left in place."
 }
 
